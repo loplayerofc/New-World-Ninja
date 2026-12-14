@@ -1,0 +1,905 @@
+{
+  "version": 1,
+  "name": "NaruTibia - tabela de saque curada",
+  "rules": {
+    "itemChancePerEtapa": 0.35,
+    "stackByTypeAndRarity": true,
+    "maxStack": 100,
+    "excludeGroups": [
+      "missao",
+      "evento",
+      "loja"
+    ],
+    "maxRarityRetries": 3,
+    "fallback": {
+      "group": "consumivel",
+      "rarity": "comum"
+    }
+  },
+  "rarityIds": [
+    "comum",
+    "incomum",
+    "raro",
+    "epico",
+    "lendario"
+  ],
+  "rarityWeightsByFaixa": {
+    "A": {
+      "comum": 70,
+      "incomum": 25,
+      "raro": 5,
+      "epico": 0,
+      "lendario": 0
+    },
+    "B": {
+      "comum": 55,
+      "incomum": 30,
+      "raro": 13,
+      "epico": 2,
+      "lendario": 0
+    },
+    "C": {
+      "comum": 40,
+      "incomum": 32,
+      "raro": 20,
+      "epico": 7,
+      "lendario": 1
+    },
+    "D": {
+      "comum": 25,
+      "incomum": 30,
+      "raro": 28,
+      "epico": 14,
+      "lendario": 3
+    },
+    "E": {
+      "comum": 15,
+      "incomum": 25,
+      "raro": 32,
+      "epico": 21,
+      "lendario": 7
+    }
+  },
+  "rankBonus": {
+    "perRank": {
+      "raro": 1,
+      "epico": 0.5,
+      "lendario": 0.2
+    },
+    "maxTotalBonus": 10,
+    "note": "Some ao peso da raridade conforme o rank do jogador e renormalize os pesos da faixa para somar 100."
+  },
+  "faixas": [
+    {
+      "id": "A",
+      "nome": "Iniciante",
+      "etapaMin": 1,
+      "etapaMax": 5,
+      "grupos": [
+        "consumivel",
+        "material",
+        "ferramenta"
+      ]
+    },
+    {
+      "id": "B",
+      "nome": "Chunin",
+      "etapaMin": 6,
+      "etapaMax": 12,
+      "grupos": [
+        "consumivel",
+        "material",
+        "ferramenta",
+        "arma",
+        "armadura",
+        "acessorio"
+      ]
+    },
+    {
+      "id": "C",
+      "nome": "Jonin",
+      "etapaMin": 13,
+      "etapaMax": 20,
+      "grupos": [
+        "consumivel",
+        "material",
+        "ferramenta",
+        "arma",
+        "armadura",
+        "acessorio",
+        "jutsu"
+      ]
+    },
+    {
+      "id": "D",
+      "nome": "Elite/ANBU",
+      "etapaMin": 21,
+      "etapaMax": 30,
+      "grupos": [
+        "consumivel",
+        "material",
+        "ferramenta",
+        "arma",
+        "armadura",
+        "acessorio",
+        "jutsu",
+        "tesouro"
+      ]
+    },
+    {
+      "id": "E",
+      "nome": "Kage",
+      "etapaMin": 31,
+      "etapaMax": null,
+      "grupos": [
+        "consumivel",
+        "material",
+        "ferramenta",
+        "arma",
+        "armadura",
+        "acessorio",
+        "jutsu",
+        "tesouro"
+      ]
+    }
+  ],
+  "groups": {
+    "consumivel": "Pocoes, comidas e itens de recuperacao (vida/chakra)",
+    "material": "Materiais de craft e insumos shinobi",
+    "ferramenta": "Arremessaveis e utilitarios (kunai, shuriken, papel explosivo)",
+    "arma": "Armas equipaveis",
+    "armadura": "Roupas e coletes equipaveis",
+    "acessorio": "Acessorios equipaveis",
+    "jutsu": "Pergaminhos de jutsu (habilidades)",
+    "tesouro": "Itens de colecao e venda cara (emblemas, mascaras, selos)"
+  },
+  "pool": [
+    {
+      "name": "Pocao de Vida Pequena",
+      "itemId": 10541,
+      "group": "consumivel",
+      "rarity": "comum",
+      "etapaMin": 1
+    },
+    {
+      "name": "Pocao de Chakra Pequena",
+      "itemId": 10540,
+      "group": "consumivel",
+      "rarity": "comum",
+      "etapaMin": 1
+    },
+    {
+      "name": "Onigiri",
+      "itemId": 2689,
+      "group": "consumivel",
+      "rarity": "comum",
+      "etapaMin": 1
+    },
+    {
+      "name": "Bandagem",
+      "itemId": 12382,
+      "group": "consumivel",
+      "rarity": "comum",
+      "etapaMin": 1
+    },
+    {
+      "name": "Pocao de Vida Media",
+      "itemId": 10364,
+      "group": "consumivel",
+      "rarity": "incomum",
+      "etapaMin": 1
+    },
+    {
+      "name": "Pocao de Chakra Media",
+      "itemId": 10365,
+      "group": "consumivel",
+      "rarity": "incomum",
+      "etapaMin": 1
+    },
+    {
+      "name": "Antidoto",
+      "itemId": 8474,
+      "group": "consumivel",
+      "rarity": "incomum",
+      "etapaMin": 1
+    },
+    {
+      "name": "Bolo de Ramen",
+      "itemId": 6278,
+      "group": "consumivel",
+      "rarity": "incomum",
+      "etapaMin": 1
+    },
+    {
+      "name": "Pocao de Vida Forte",
+      "itemId": 7588,
+      "group": "consumivel",
+      "rarity": "raro",
+      "etapaMin": 1
+    },
+    {
+      "name": "Pocao de Chakra Forte",
+      "itemId": 7589,
+      "group": "consumivel",
+      "rarity": "raro",
+      "etapaMin": 1
+    },
+    {
+      "name": "Elixir de Cura",
+      "itemId": 8472,
+      "group": "consumivel",
+      "rarity": "raro",
+      "etapaMin": 1
+    },
+    {
+      "name": "Kit Medico de Senju",
+      "itemId": 7242,
+      "group": "consumivel",
+      "rarity": "raro",
+      "etapaMin": 8
+    },
+    {
+      "name": "Pocao Major",
+      "itemId": 14258,
+      "group": "consumivel",
+      "rarity": "epico",
+      "etapaMin": 10
+    },
+    {
+      "name": "Elixir de Chakra",
+      "itemId": 14259,
+      "group": "consumivel",
+      "rarity": "epico",
+      "etapaMin": 14
+    },
+    {
+      "name": "Elixir do Sapo Sennin",
+      "itemId": 9141,
+      "group": "consumivel",
+      "rarity": "lendario",
+      "etapaMin": 15
+    },
+    {
+      "name": "Pergaminho em Branco",
+      "itemId": 1947,
+      "group": "material",
+      "rarity": "comum",
+      "etapaMin": 1
+    },
+    {
+      "name": "Papel de Selado",
+      "itemId": 2599,
+      "group": "material",
+      "rarity": "comum",
+      "etapaMin": 1
+    },
+    {
+      "name": "Corda Shinobi",
+      "itemId": 2120,
+      "group": "material",
+      "rarity": "comum",
+      "etapaMin": 1
+    },
+    {
+      "name": "Erva Medicinal",
+      "itemId": 2795,
+      "group": "material",
+      "rarity": "comum",
+      "etapaMin": 1
+    },
+    {
+      "name": "Tinta Sumi",
+      "itemId": 8205,
+      "group": "material",
+      "rarity": "incomum",
+      "etapaMin": 1
+    },
+    {
+      "name": "Raiz Medicinal",
+      "itemId": 2798,
+      "group": "material",
+      "rarity": "incomum",
+      "etapaMin": 1
+    },
+    {
+      "name": "Fragmento de Ferramenta",
+      "itemId": 7290,
+      "group": "material",
+      "rarity": "incomum",
+      "etapaMin": 1
+    },
+    {
+      "name": "Vial de Veneno",
+      "itemId": 2006,
+      "group": "material",
+      "rarity": "incomum",
+      "etapaMin": 1
+    },
+    {
+      "name": "Pergaminho Selado",
+      "itemId": 11171,
+      "group": "material",
+      "rarity": "raro",
+      "etapaMin": 1
+    },
+    {
+      "name": "Ampola de Veneno Puro",
+      "itemId": 12381,
+      "group": "material",
+      "rarity": "raro",
+      "etapaMin": 1
+    },
+    {
+      "name": "Lacre de Selado",
+      "itemId": 11172,
+      "group": "material",
+      "rarity": "raro",
+      "etapaMin": 1
+    },
+    {
+      "name": "Pedra de Aficao",
+      "itemId": 9980,
+      "group": "material",
+      "rarity": "raro",
+      "etapaMin": 1
+    },
+    {
+      "name": "Pergaminho Ancestral",
+      "itemId": 6120,
+      "group": "material",
+      "rarity": "epico",
+      "etapaMin": 13
+    },
+    {
+      "name": "Fragmento do Selo Uzumaki",
+      "itemId": 11179,
+      "group": "material",
+      "rarity": "epico",
+      "etapaMin": 16
+    },
+    {
+      "name": "Essencia de Bijuu",
+      "itemId": 14382,
+      "group": "material",
+      "rarity": "lendario",
+      "etapaMin": 20
+    },
+    {
+      "name": "Kunai de Treino",
+      "itemId": 12295,
+      "group": "ferramenta",
+      "rarity": "comum",
+      "etapaMin": 1
+    },
+    {
+      "name": "Shuriken Comum",
+      "itemId": 2545,
+      "group": "ferramenta",
+      "rarity": "comum",
+      "etapaMin": 1
+    },
+    {
+      "name": "Papel Explosivo",
+      "itemId": 11452,
+      "group": "ferramenta",
+      "rarity": "comum",
+      "etapaMin": 1
+    },
+    {
+      "name": "Senbon",
+      "itemId": 2543,
+      "group": "ferramenta",
+      "rarity": "comum",
+      "etapaMin": 1
+    },
+    {
+      "name": "Kunai Padrao",
+      "itemId": 12392,
+      "group": "ferramenta",
+      "rarity": "incomum",
+      "etapaMin": 1
+    },
+    {
+      "name": "Shuriken de Aco",
+      "itemId": 2389,
+      "group": "ferramenta",
+      "rarity": "incomum",
+      "etapaMin": 1
+    },
+    {
+      "name": "Bo Shuriken",
+      "itemId": 10512,
+      "group": "ferramenta",
+      "rarity": "incomum",
+      "etapaMin": 1
+    },
+    {
+      "name": "Estilete",
+      "itemId": 8309,
+      "group": "ferramenta",
+      "rarity": "incomum",
+      "etapaMin": 1
+    },
+    {
+      "name": "Fuma Shuriken",
+      "itemId": 7426,
+      "group": "ferramenta",
+      "rarity": "raro",
+      "etapaMin": 1
+    },
+    {
+      "name": "Kunai Composta",
+      "itemId": 12254,
+      "group": "ferramenta",
+      "rarity": "raro",
+      "etapaMin": 1
+    },
+    {
+      "name": "Shuriken Gigante",
+      "itemId": 10490,
+      "group": "ferramenta",
+      "rarity": "raro",
+      "etapaMin": 1
+    },
+    {
+      "name": "Shuriken Giratoria",
+      "itemId": 7427,
+      "group": "ferramenta",
+      "rarity": "raro",
+      "etapaMin": 1
+    },
+    {
+      "name": "Shuriken de Placa Pesada",
+      "itemId": 7430,
+      "group": "ferramenta",
+      "rarity": "epico",
+      "etapaMin": 10
+    },
+    {
+      "name": "Fuma de Aco Negro",
+      "itemId": 12292,
+      "group": "ferramenta",
+      "rarity": "epico",
+      "etapaMin": 12
+    },
+    {
+      "name": "Hiraishin no Kunai",
+      "itemId": 10510,
+      "group": "ferramenta",
+      "rarity": "lendario",
+      "etapaMin": 21
+    },
+    {
+      "name": "Espada Curta",
+      "itemId": 2383,
+      "group": "arma",
+      "rarity": "comum",
+      "etapaMin": 1
+    },
+    {
+      "name": "Luva de Treino",
+      "itemId": 12296,
+      "group": "arma",
+      "rarity": "comum",
+      "etapaMin": 1
+    },
+    {
+      "name": "Katana",
+      "itemId": 7900,
+      "group": "arma",
+      "rarity": "incomum",
+      "etapaMin": 1
+    },
+    {
+      "name": "Nodachi",
+      "itemId": 2417,
+      "group": "arma",
+      "rarity": "incomum",
+      "etapaMin": 1
+    },
+    {
+      "name": "Luva de Taijutsu",
+      "itemId": 12258,
+      "group": "arma",
+      "rarity": "incomum",
+      "etapaMin": 1
+    },
+    {
+      "name": "Kusarigama",
+      "itemId": 11059,
+      "group": "arma",
+      "rarity": "raro",
+      "etapaMin": 1
+    },
+    {
+      "name": "Tanto Anbu",
+      "itemId": 2384,
+      "group": "arma",
+      "rarity": "raro",
+      "etapaMin": 1
+    },
+    {
+      "name": "Kiba",
+      "itemId": 5467,
+      "group": "arma",
+      "rarity": "raro",
+      "etapaMin": 6
+    },
+    {
+      "name": "Nuibari",
+      "itemId": 11673,
+      "group": "arma",
+      "rarity": "raro",
+      "etapaMin": 6
+    },
+    {
+      "name": "Kubikiriboucho",
+      "itemId": 2658,
+      "group": "arma",
+      "rarity": "epico",
+      "etapaMin": 12
+    },
+    {
+      "name": "Kabutowari",
+      "itemId": 12028,
+      "group": "arma",
+      "rarity": "epico",
+      "etapaMin": 13
+    },
+    {
+      "name": "Shibuki",
+      "itemId": 10337,
+      "group": "arma",
+      "rarity": "epico",
+      "etapaMin": 15
+    },
+    {
+      "name": "Hiramekarei",
+      "itemId": 12256,
+      "group": "arma",
+      "rarity": "epico",
+      "etapaMin": 15
+    },
+    {
+      "name": "Samehada",
+      "itemId": 12294,
+      "group": "arma",
+      "rarity": "lendario",
+      "etapaMin": 24
+    },
+    {
+      "name": "Espada Kusanagi",
+      "itemId": 10493,
+      "group": "arma",
+      "rarity": "lendario",
+      "etapaMin": 26
+    },
+    {
+      "name": "Colete de Treino",
+      "itemId": 2485,
+      "group": "armadura",
+      "rarity": "comum",
+      "etapaMin": 1
+    },
+    {
+      "name": "Roupa Genin",
+      "itemId": 12446,
+      "group": "armadura",
+      "rarity": "comum",
+      "etapaMin": 1
+    },
+    {
+      "name": "Sandalias Shinobi",
+      "itemId": 10411,
+      "group": "armadura",
+      "rarity": "comum",
+      "etapaMin": 1
+    },
+    {
+      "name": "Colete Konoha",
+      "itemId": 2486,
+      "group": "armadura",
+      "rarity": "incomum",
+      "etapaMin": 1
+    },
+    {
+      "name": "Roupa Chunin",
+      "itemId": 2487,
+      "group": "armadura",
+      "rarity": "incomum",
+      "etapaMin": 1
+    },
+    {
+      "name": "Manto Leve",
+      "itemId": 12298,
+      "group": "armadura",
+      "rarity": "incomum",
+      "etapaMin": 1
+    },
+    {
+      "name": "Roupa Jonin",
+      "itemId": 11241,
+      "group": "armadura",
+      "rarity": "raro",
+      "etapaMin": 6
+    },
+    {
+      "name": "Colete Pesado",
+      "itemId": 8852,
+      "group": "armadura",
+      "rarity": "raro",
+      "etapaMin": 1
+    },
+    {
+      "name": "Colete ANBU",
+      "itemId": 13676,
+      "group": "armadura",
+      "rarity": "raro",
+      "etapaMin": 13
+    },
+    {
+      "name": "Jaqueta Uzumaki",
+      "itemId": 11678,
+      "group": "armadura",
+      "rarity": "epico",
+      "etapaMin": 11
+    },
+    {
+      "name": "Manto Akatsuki",
+      "itemId": 10494,
+      "group": "armadura",
+      "rarity": "epico",
+      "etapaMin": 16
+    },
+    {
+      "name": "Traje Anbu Negro",
+      "itemId": 13677,
+      "group": "armadura",
+      "rarity": "epico",
+      "etapaMin": 18
+    },
+    {
+      "name": "Traje do Modo Sennin",
+      "itemId": 11073,
+      "group": "armadura",
+      "rarity": "lendario",
+      "etapaMin": 23
+    },
+    {
+      "name": "Bandana Konoha",
+      "itemId": 2480,
+      "group": "acessorio",
+      "rarity": "comum",
+      "etapaMin": 1
+    },
+    {
+      "name": "Pulseira Simples",
+      "itemId": 16472,
+      "group": "acessorio",
+      "rarity": "comum",
+      "etapaMin": 1
+    },
+    {
+      "name": "Cinto de Corda",
+      "itemId": 7731,
+      "group": "acessorio",
+      "rarity": "comum",
+      "etapaMin": 1
+    },
+    {
+      "name": "Anel de Chakra",
+      "itemId": 11198,
+      "group": "acessorio",
+      "rarity": "incomum",
+      "etapaMin": 1
+    },
+    {
+      "name": "Colar de Contas",
+      "itemId": 15486,
+      "group": "acessorio",
+      "rarity": "incomum",
+      "etapaMin": 1
+    },
+    {
+      "name": "Cinta Shinobi",
+      "itemId": 11669,
+      "group": "acessorio",
+      "rarity": "incomum",
+      "etapaMin": 1
+    },
+    {
+      "name": "Bracelete de Aco",
+      "itemId": 10443,
+      "group": "acessorio",
+      "rarity": "raro",
+      "etapaMin": 1
+    },
+    {
+      "name": "Corrente de Selado",
+      "itemId": 15781,
+      "group": "acessorio",
+      "rarity": "raro",
+      "etapaMin": 6
+    },
+    {
+      "name": "Tiara Uzumaki",
+      "itemId": 2335,
+      "group": "acessorio",
+      "rarity": "raro",
+      "etapaMin": 6
+    },
+    {
+      "name": "Anel Uchiha",
+      "itemId": 15792,
+      "group": "acessorio",
+      "rarity": "epico",
+      "etapaMin": 12
+    },
+    {
+      "name": "Colar Senju",
+      "itemId": 15790,
+      "group": "acessorio",
+      "rarity": "epico",
+      "etapaMin": 17
+    },
+    {
+      "name": "Anel Rinnegan",
+      "itemId": 11199,
+      "group": "acessorio",
+      "rarity": "lendario",
+      "etapaMin": 25
+    },
+    {
+      "name": "Pergaminho: Henge no Jutsu",
+      "itemId": 2155,
+      "group": "jutsu",
+      "rarity": "incomum",
+      "etapaMin": 1
+    },
+    {
+      "name": "Pergaminho: Kawarimi no Jutsu",
+      "itemId": 2175,
+      "group": "jutsu",
+      "rarity": "incomum",
+      "etapaMin": 1
+    },
+    {
+      "name": "Pergaminho: Bunshin no Jutsu",
+      "itemId": 1973,
+      "group": "jutsu",
+      "rarity": "incomum",
+      "etapaMin": 1
+    },
+    {
+      "name": "Pergaminho: Shunshin no Jutsu",
+      "itemId": 1976,
+      "group": "jutsu",
+      "rarity": "incomum",
+      "etapaMin": 6
+    },
+    {
+      "name": "Pergaminho: Kage Bunshin no Jutsu",
+      "itemId": 1982,
+      "group": "jutsu",
+      "rarity": "raro",
+      "etapaMin": 13
+    },
+    {
+      "name": "Pergaminho: Katon: Gokakyu no Jutsu",
+      "itemId": 14381,
+      "group": "jutsu",
+      "rarity": "raro",
+      "etapaMin": 13
+    },
+    {
+      "name": "Pergaminho: Doton: Yomi Numa",
+      "itemId": 12266,
+      "group": "jutsu",
+      "rarity": "raro",
+      "etapaMin": 13
+    },
+    {
+      "name": "Pergaminho: Suiton: Suiryudan",
+      "itemId": 12267,
+      "group": "jutsu",
+      "rarity": "raro",
+      "etapaMin": 14
+    },
+    {
+      "name": "Pergaminho: Rasengan",
+      "itemId": 5952,
+      "group": "jutsu",
+      "rarity": "epico",
+      "etapaMin": 14
+    },
+    {
+      "name": "Pergaminho: Chidori",
+      "itemId": 8702,
+      "group": "jutsu",
+      "rarity": "epico",
+      "etapaMin": 14
+    },
+    {
+      "name": "Pergaminho: Amaterasu",
+      "itemId": 14383,
+      "group": "jutsu",
+      "rarity": "epico",
+      "etapaMin": 18
+    },
+    {
+      "name": "Pergaminho: Kamui",
+      "itemId": 11191,
+      "group": "jutsu",
+      "rarity": "epico",
+      "etapaMin": 19
+    },
+    {
+      "name": "Pergaminho: Rasenshuriken",
+      "itemId": 10378,
+      "group": "jutsu",
+      "rarity": "lendario",
+      "etapaMin": 22
+    },
+    {
+      "name": "Pergaminho: Tsukuyomi",
+      "itemId": 9662,
+      "group": "jutsu",
+      "rarity": "lendario",
+      "etapaMin": 24
+    },
+    {
+      "name": "Pergaminho: Chibaku Tensei",
+      "itemId": 10558,
+      "group": "jutsu",
+      "rarity": "lendario",
+      "etapaMin": 27
+    },
+    {
+      "name": "Emblema Konoha",
+      "itemId": 2341,
+      "group": "tesouro",
+      "rarity": "raro",
+      "etapaMin": 21
+    },
+    {
+      "name": "Distintivo de Jonin",
+      "itemId": 5785,
+      "group": "tesouro",
+      "rarity": "raro",
+      "etapaMin": 21
+    },
+    {
+      "name": "Mascara ANBU",
+      "itemId": 12333,
+      "group": "tesouro",
+      "rarity": "epico",
+      "etapaMin": 21
+    },
+    {
+      "name": "Selo Kage",
+      "itemId": 11180,
+      "group": "tesouro",
+      "rarity": "epico",
+      "etapaMin": 23
+    },
+    {
+      "name": "Selo do Kyuubi",
+      "itemId": 10705,
+      "group": "tesouro",
+      "rarity": "lendario",
+      "etapaMin": 25
+    },
+    {
+      "name": "Estatua Gedo",
+      "itemId": 11057,
+      "group": "tesouro",
+      "rarity": "lendario",
+      "etapaMin": 28
+    }
+  ],
+  "_mapeamento": {
+    "casados": 106,
+    "removidos": [],
+    "fonte": "serv/data/items/items.xml"
+  }
+}
