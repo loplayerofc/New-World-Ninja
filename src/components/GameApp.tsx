@@ -1,4 +1,3 @@
-"use client";
 import { useState } from "react";
 import type { SaveData } from "@/lib/game/engine";
 import type { CharSummary } from "@/lib/client";

@@ -1,9 +1,10 @@
 import {
   ELEMENTS,
+  DEFAULT_BOT,
+  DOJUTSUS,
   ELEMENT_COLOR,
   ELEMENT_JUTSU,
   ELEMENT_LABEL,
-  FUSIONS,
   INV_SLOTS,
   MASTERY_MAX,
   MONSTERS,
@@ -22,6 +23,9 @@ import {
   consumableEffect,
   equipBonus,
   fusionById,
+  fusionCost,
+  fusionElements,
+  fusionPoints,
   hpMaxFor,
   itemBasePrice,
   missionAt,
@@ -29,12 +33,16 @@ import {
   pointsFree,
   rankIndex,
   xpToNext,
+  type BotConfig,
   type DropTable,
+  type Dojutsu,
+  type DojutsuId,
   type Element,
   type EquipSlot,
   type Fusion,
   type InvStack,
   type Look,
+  type VillageId,
   type Mission,
   type MonsterDef,
   type MonsterId,
@@ -46,6 +54,8 @@ import {
   type TreeState,
 } from "./constants";
 import { World, hash2, type PathStep, type SpawnPoint } from "./world";
+import { zonesForMonsters } from "./locations";
+import { TREE, aggregate, nodesFromMastery, type Mods } from "./skilltree";
 
 export type Dir = 0 | 1 | 2 | 3; // S, W, E, N
 
@@ -69,9 +79,14 @@ export interface SaveData {
   kills: number;
   playSeconds: number;
   dayPhase: number;
+  dojutsu?: DojutsuId;
+  story?: number[]; // capítulos já desbloqueados
+  prologueSeen?: boolean;
+  tutorialDone?: boolean;
+  bot?: Partial<BotConfig>;
 }
 
-export function newSave(name: string, look: Look, elements: [Element, Element]): SaveData {
+export function newSave(name: string, look: Look, elements: [Element, Element], dojutsu: DojutsuId = "nenhum"): SaveData {
   const level = 8;
   return {
     v: 1,
@@ -98,6 +113,10 @@ export function newSave(name: string, look: Look, elements: [Element, Element]):
     kills: 0,
     playSeconds: 0,
     dayPhase: 0.79,
+    dojutsu,
+    story: [],
+    prologueSeen: false,
+    tutorialDone: false,
   };
 }
 
@@ -111,7 +130,8 @@ export type GameEvent =
   | { t: "sfx"; name: SfxName }
   | { t: "look" }
   | { t: "death" }
-  | { t: "respawn" };
+  | { t: "respawn" }
+  | { t: "story"; chapter: number };
 
 interface Mover {
   x: number;
@@ -147,6 +167,7 @@ export interface Monster extends Mover {
   flashUntil: number;
   wanderAt: number;
   dying: number; // 0 = vivo; senão, instante da morte
+  elite: boolean;
 }
 export interface Npc extends Mover {
   def: NpcDef;
@@ -189,9 +210,16 @@ export interface TravelDest {
   hint: string;
   x: number;
   y: number;
+  group: string;
+  kind: "vila" | "zona";
+  lv?: [number, number];
+  crest?: VillageId;
+  major?: boolean;
+  mobs?: MonsterId[];
+  r?: number;
 }
 
-export const SLOT_COUNT = 7;
+export const SLOT_COUNT = 8;
 const STEP_MS = 140;
 const RANGE = 6;
 const DAY_MS = 20 * 60 * 1000;
@@ -219,6 +247,20 @@ export class GameEngine {
   stats: Stats = { atk: 10, hpMax: 100, chakraMax: 100 };
   travelDests: TravelDest[] = [];
   travelCdUntil = 0;
+  dashCdUntil = 0;
+  djUntil = 0;
+  mods: Mods = { el: {} };
+  // contadores usados pelo tutorial
+  moved = 0;
+  talks = 0;
+  travels = 0;
+  casts = 0;
+  dashCdMax = 3200;
+  combo = 0;
+  comboUntil = 0;
+  bestCombo = 0;
+  zone = "";
+  private accZone = 0;
   dayPhase: number;
   flash = 0; // brilho de tela (jutsus grandes)
   private listeners: ((e: GameEvent) => void)[] = [];
@@ -233,6 +275,8 @@ export class GameEngine {
     this.drops = drops;
     this.save = save;
     this.dayPhase = save.dayPhase;
+    for (const e of ELEMENTS) if (save.tree.mastery[e] == null) save.tree.mastery[e] = 0; // saves antigos (antes de Yin/Yang)
+    this.ensureTree();
     for (const it of drops.pool) this.items.set(it.itemId, it);
     this.recompute();
     const start =
@@ -285,7 +329,38 @@ export class GameEngine {
     let masterySum = 0;
     for (const e of ELEMENTS) masterySum += s.tree.mastery[e];
     const mult = 1 + 0.1 * s.tree.equipped.passiva.length + 0.02 * masterySum;
-    this.stats = { atk: atk * mult, hpMax: hp, chakraMax: ck };
+    const fx = DOJUTSUS[s.dojutsu ?? "nenhum"].fx;
+    const djk = 1 + (fx.chakraP ?? 0) + (fx.chakraPR ?? 0) * rankIndex(s.rank);
+    this.mods = aggregate(s.tree.nodes ?? nodesFromMastery(s.tree.mastery));
+    const m = this.mods;
+    this.stats = {
+      atk: atk * mult * Math.max(0.3, 1 + (fx.atkP ?? 0) + (m.atkP ?? 0)),
+      hpMax: Math.round(hp * Math.max(0.4, 1 + (fx.hpP ?? 0) + (m.hpP ?? 0))),
+      chakraMax: Math.round(ck * Math.max(0.4, djk + (m.chakraP ?? 0))),
+    };
+  }
+
+  // ------------------------------------------------------------------ dojutsu
+  get dj(): Dojutsu {
+    return DOJUTSUS[this.save.dojutsu ?? "nenhum"];
+  }
+  get djStage(): number {
+    return rankIndex(this.save.rank);
+  }
+  get djActive(): boolean {
+    return this.now < this.djUntil;
+  }
+  get djNight(): boolean {
+    return this.djActive && !!this.dj.fx.night;
+  }
+  get djShowHp(): boolean {
+    return this.djActive && !!this.dj.fx.showHp;
+  }
+  get comboWindow(): number {
+    return 9000 + (this.mods.combo ?? 0) * 1000;
+  }
+  get djRemaining(): number {
+    return Math.max(0, this.djUntil - this.now);
   }
 
   get mission(): Mission {
@@ -335,30 +410,73 @@ export class GameEngine {
 
   private buildTravel() {
     const pl = this.world.plaza;
-    const nearest = (types: MonsterId[], minD: number): SpawnPoint | null => {
-      let best: SpawnPoint | null = null;
-      let bd = 1e9;
-      for (const s of this.world.spawns) {
-        if (!types.includes(s.type)) continue;
-        const d = dist(s, pl);
-        if (d < minD) continue;
-        if (d < bd) {
-          bd = d;
-          best = s;
+    const dests: TravelDest[] = [{ id: "plaza", label: "Praça de Konoha", hint: "Zona segura, NPCs e loja", x: pl.x, y: pl.y + 2, group: "Vilas", kind: "vila", crest: "konoha", major: true }];
+    // arredores: o lobo mais próximo (regra original)
+    let best: SpawnPoint | null = null;
+    let bd = 1e9;
+    for (const sp of this.world.spawns) {
+      if (sp.type !== "wolf") continue;
+      const d = dist(sp, pl);
+      if (d >= 30 && d < bd) {
+        bd = d;
+        best = sp;
+      }
+    }
+    if (best) dests.push({ id: "arredores", label: "Arredores de Konoha", hint: "Ratos e lobos · nível 1-8", x: best.x, y: best.y, group: "Continente de Konoha", kind: "zona", lv: [1, 8], mobs: ["mouse", "wolf"], r: 45 });
+    for (const l of this.world.locs) {
+      // zonas de caça: pousa dentro do acampamento mais próximo do centro (há monstros por perto)
+      let lx = l.x;
+      let ly = l.y;
+      if (l.kind === "zona") {
+        let cd = 1e9;
+        for (const sp of this.world.spawns) {
+          const d = Math.hypot(sp.x - l.x, sp.y - l.y);
+          if (d < l.r * 0.9 && d < cd) {
+            cd = d;
+            lx = sp.x;
+            ly = sp.y;
+          }
+        }
+        // pousa ~9 tiles ao lado do acampamento (monstros só nascem a 7+ tiles do jogador)
+        if (cd < 1e9) {
+          for (const [ox, oy] of [[9, 2], [-9, 2], [2, 9], [2, -9], [8, 8], [-8, -8]]) {
+            const q = this.world.nearestWalkable(lx + ox, ly + oy, 5, true);
+            if (q && Math.hypot(q.x - lx, q.y - ly) >= 8) {
+              lx = q.x;
+              ly = q.y;
+              break;
+            }
+          }
         }
       }
-      return best;
-    };
-    const dests: TravelDest[] = [{ id: "plaza", label: "Praça de Konoha", hint: "Zona segura, NPCs e loja", x: pl.x, y: pl.y + 2 }];
-    const a = nearest(["wolf"], 30);
-    if (a) dests.push({ id: "arredores", label: "Arredores de Konoha", hint: "Ratos e lobos (saga 1)", x: a.x, y: a.y });
-    const b = nearest(["boxer", "bandit"], 60);
-    if (b) dests.push({ id: "estrada", label: "Estrada dos Bandidos", hint: "Boxeadores e bandidos (saga 2)", x: b.x, y: b.y });
-    const c = nearest(["icewolf"], 60);
-    if (c) dests.push({ id: "geladas", label: "Montanhas Geladas", hint: "Lobos de gelo e samurais (saga 3)", x: c.x, y: c.y });
-    const d = nearest(["samurai"], 150);
-    if (d) dests.push({ id: "samurai", label: "Acampamento Samurai", hint: "Perigoso! Samurais renegados", x: d.x, y: d.y });
+      dests.push({
+        id: l.id,
+        label: l.name,
+        hint: l.hint,
+        x: lx,
+        y: ly,
+        group: l.region,
+        kind: l.kind,
+        lv: l.kind === "zona" ? l.lv : undefined,
+        crest: l.crest,
+        major: l.major,
+        mobs: l.kind === "zona" ? l.mobs.map(([m]) => m) : undefined,
+        r: l.r,
+      });
+    }
     this.travelDests = dests;
+  }
+
+  /** Melhor destino de caça para os monstros pedidos (respeitando o nível do jogador). */
+  zoneForMonsters(types: MonsterId[]): TravelDest | null {
+    if ((types.includes("mouse") || types.includes("wolf")) && this.save.level <= 14) {
+      const a = this.travelDests.find((d) => d.id === "arredores");
+      if (a) return a;
+    }
+    const zs = zonesForMonsters(types);
+    const lvl = this.save.level;
+    const pick = zs.find((z) => z.lv[0] <= lvl + 6) ?? zs[0];
+    return (pick && this.travelDests.find((d) => d.id === pick.id)) || null;
   }
 
   occupied(x: number, y: number, ignore?: object): boolean {
@@ -402,6 +520,7 @@ export class GameEngine {
     }
   }
   private startStep(e: Mover, nx: number, ny: number, dur: number) {
+    if (e === this.p) this.moved++;
     e.fx = e.x;
     e.fy = e.y;
     e.x = nx;
@@ -510,6 +629,7 @@ export class GameEngine {
 
   // Chamado pela UI ao fechar o diálogo.
   finishTalk(npcId: string) {
+    this.talks++;
     const m = this.mission;
     if (m.type === "talk" && m.npc === npcId) {
       const def = NPCS.find((n) => n.id === npcId);
@@ -535,6 +655,12 @@ export class GameEngine {
       this.accSpawn = 0;
       this.manageSpawns();
     }
+    this.accZone += dt;
+    if (this.accZone > 500) {
+      this.accZone = 0;
+      this.checkZone();
+    }
+    if (this.combo > 0 && this.now > this.comboUntil) this.combo = 0;
     this.accAuto += dt;
     if (this.accAuto > 260) {
       this.accAuto = 0;
@@ -551,12 +677,68 @@ export class GameEngine {
     this.save.pos.y = this.p.y;
   }
 
+  private checkZone() {
+    const p = this.p;
+    const z = this.world.zoneInfo(p.x, p.y);
+    if (z.name === this.zone) return;
+    const first = this.zone === "";
+    this.zone = z.name;
+    if (!first) this.toast(z.name, z.hint, "info");
+  }
+
+  // Shunshin no Jutsu: avanço relâmpago de até 4 tiles com invulnerabilidade curta
+  get dashRemaining(): number {
+    return Math.max(0, this.dashCdUntil - this.now);
+  }
+  dash(): boolean {
+    const p = this.p;
+    const s = this.save;
+    if (p.dead || this.now < this.dashCdUntil) return false;
+    if (s.chakra < 12) {
+      this.text(p.x + 0.5, p.y, "Sem chakra", "#7aa8ff");
+      return false;
+    }
+    let dx = this.held.dx;
+    let dy = this.held.dy;
+    if (!dx && !dy) {
+      const dirs: [number, number][] = [[0, 1], [-1, 0], [1, 0], [0, -1]];
+      [dx, dy] = dirs[p.dir];
+    }
+    let n = 0;
+    for (let k = 1; k <= 4; k++) {
+      const nx = p.x + dx * k;
+      const ny = p.y + dy * k;
+      if (!this.world.isWalkable(nx, ny) || this.occupied(nx, ny, p)) break;
+      n = k;
+    }
+    if (n === 0) {
+      this.text(p.x + 0.5, p.y, "Bloqueado", "#aab");
+      return false;
+    }
+    s.chakra -= 12;
+    const ox = p.x;
+    const oy = p.y;
+    const from = this.renderPos(p); // continua do ponto visual atual (sem "pulo" se estava andando)
+    p.path = [];
+    this.faceTo(p, p.x + dx, p.y + dy);
+    this.startStep(p, ox + dx * n, oy + dy * n, 120);
+    p.fx = from.x;
+    p.fy = from.y;
+    p.invulnUntil = Math.max(p.invulnUntil, this.now + 520);
+    this.dashCdUntil = this.now + this.dashCdMax;
+    for (let k = 0; k <= n; k++) {
+      this.burst(ox + dx * k + 0.5, oy + dy * k + 0.6, k % 2 ? "#9fe8ff" : "#ffffff", 5, 1.2, true, 3);
+    }
+    this.sfx("wind");
+    return true;
+  }
+
   private regen(dt: number) {
     const s = this.save;
     const st = this.stats;
     const calm = this.now - this.p.lastCombat > 4500;
-    if (calm && s.hp < st.hpMax) s.hp = Math.min(st.hpMax, s.hp + st.hpMax * 0.012 * (dt / 1000));
-    if (s.chakra < st.chakraMax) s.chakra = Math.min(st.chakraMax, s.chakra + (2 + st.chakraMax * 0.012) * (dt / 1000) * (calm ? 1.6 : 1));
+    if (calm && s.hp < st.hpMax) s.hp = Math.min(st.hpMax, s.hp + st.hpMax * 0.012 * (dt / 1000) * (1 + (this.mods.regenHp ?? 0)));
+    if (s.chakra < st.chakraMax) s.chakra = Math.min(st.chakraMax, s.chakra + (2 + st.chakraMax * 0.012) * (dt / 1000) * (calm ? 1.6 : 1) * (this.djActive ? this.dj.fx.regenA ?? 1 : 1) * (1 + (this.mods.regenCk ?? 0)));
   }
 
   private updatePlayer(dt: number) {
@@ -643,14 +825,18 @@ export class GameEngine {
       if (d > ACT || d < 7) continue;
       if (this.occupied(s.x, s.y)) continue;
       const def = MONSTERS[s.type];
+      // ~6% dos inimigos (exceto ratos) nascem como ELITE: mais vida, mais dano, muito mais recompensa
+      const elite = def.id !== "mouse" && Math.random() < 0.06 && !this.monsters.some((q) => q.elite && !q.dying);
+      const hpMax = elite ? Math.round(def.hp * 2.6) : def.hp;
       const m: Monster = {
         x: s.x, y: s.y, fx: s.x, fy: s.y, t0: -1000, dur: 1, dir: 0,
-        uid: this.uid++, def, hp: def.hp, hpMax: def.hp, home: { x: s.x, y: s.y }, spawn: s,
+        uid: this.uid++, def, hp: hpMax, hpMax, home: { x: s.x, y: s.y }, spawn: s,
         nextAtk: this.now + 800, nextMove: this.now + 300 + Math.random() * 500, atkUntil: 0, stunUntil: 0, aggro: false,
-        flashUntil: 0, wanderAt: this.now + 1000 + Math.random() * 3000, dying: 0,
+        flashUntil: 0, wanderAt: this.now + 1000 + Math.random() * 3000, dying: 0, elite,
       };
       s.alive = true;
       this.monsters.push(m);
+      if (elite && d <= 16) this.log(`★ Um ${def.name} ELITE surgiu por perto! Cuidado, mas a recompensa é grande.`, "danger");
     }
   }
 
@@ -702,12 +888,23 @@ export class GameEngine {
       this.text(this.p.x + 0.5, this.p.y, "Esquivou!", "#9fe8ff");
       return;
     }
-    const dmg = Math.max(1, Math.round(m.def.atk * (0.8 + Math.random() * 0.4)));
+    if ((this.mods.dodge ?? 0) > 0 && Math.random() < (this.mods.dodge ?? 0)) {
+      this.text(this.p.x + 0.5, this.p.y, "Esquivou!", "#9fe8ff");
+      return;
+    }
+    const dfx = this.dj.fx;
+    if (this.djActive && dfx.dodgeA && Math.random() < dfx.dodgeA + (dfx.dodgeAR ?? 0) * this.djStage) {
+      this.text(this.p.x + 0.5, this.p.y, "Previsto!", this.dj.color);
+      this.burst(this.p.x + 0.5, this.p.y + 0.5, this.dj.color, 8, 2.4, true, 2);
+      return;
+    }
+    const dmg = Math.max(1, Math.round(m.def.atk * (m.elite ? 1.4 : 1) * (0.8 + Math.random() * 0.4)));
     this.hurtPlayer(dmg, m.def.name);
   }
 
-  private hurtPlayer(dmg: number, from: string) {
+  private hurtPlayer(dmgRaw: number, from: string) {
     const s = this.save;
+    const dmg = Math.max(1, Math.round(dmgRaw * (1 - (this.mods.dr ?? 0))));
     s.hp = Math.max(0, s.hp - dmg);
     this.p.lastCombat = this.now;
     this.text(this.p.x + 0.5, this.p.y, `-${dmg}`, "#ff5a5a");
@@ -781,7 +978,9 @@ export class GameEngine {
 
   // ------------------------------------------------------------------ combate
   private dmgRoll(mult: number): { n: number; crit: boolean } {
-    const crit = Math.random() < 0.08;
+    const fx = this.dj.fx;
+    const cc = 0.08 + (fx.critP ?? 0) + (fx.critPR ?? 0) * this.djStage + (this.djActive ? fx.critA ?? 0 : 0) + (this.mods.critP ?? 0);
+    const crit = Math.random() < cc;
     const n = Math.max(1, Math.round(this.stats.atk * mult * (0.9 + Math.random() * 0.2) * (crit ? 1.6 : 1)));
     return { n, crit };
   }
@@ -798,6 +997,15 @@ export class GameEngine {
     this.burst(rp.x + 0.5, rp.y + 0.5, crit ? "#ffe14a" : "#ffffff", crit ? 8 : 4, 2, false, 2);
     this.sfx("hit");
     if (!this.target) this.target = m;
+    if (this.djActive) {
+      const hfx = this.dj.fx;
+      if (hfx.stunHit && m.hp > 0 && Math.random() < hfx.stunHit) {
+        m.stunUntil = Math.max(m.stunUntil, this.now + 800);
+        this.text(rp.x + 0.5, rp.y - 0.7, "Selado!", this.dj.color);
+      }
+      if (hfx.lifesteal) this.save.hp = Math.min(this.stats.hpMax, this.save.hp + n * hfx.lifesteal);
+      if (hfx.chakraDrain) this.save.chakra = Math.min(this.stats.chakraMax, this.save.chakra + hfx.chakraDrain);
+    }
     if (m.hp <= 0) this.killMonster(m);
   }
 
@@ -810,11 +1018,30 @@ export class GameEngine {
     this.poof(rp.x + 0.5, rp.y + 0.5);
     const s = this.save;
     s.kills++;
-    const ryo = m.def.ryo[0] + Math.floor(Math.random() * (m.def.ryo[1] - m.def.ryo[0] + 1));
+    const ryo = (m.def.ryo[0] + Math.floor(Math.random() * (m.def.ryo[1] - m.def.ryo[0] + 1))) * (m.elite ? 3 : 1);
     s.ryo += ryo;
     this.text(rp.x + 0.5, rp.y - 0.6, `+${ryo} ryo`, "#ffd75a");
-    this.log(`${m.def.name} derrotado. +${m.def.xp} XP, +${ryo} ryo.`, "combat");
-    this.gainXp(m.def.xp);
+    // combo: abates seguidos (janela de 9 s) aumentam o XP em até +50%
+    this.combo = this.now < this.comboUntil ? this.combo + 1 : 1;
+    this.comboUntil = this.now + this.comboWindow;
+    this.bestCombo = Math.max(this.bestCombo, this.combo);
+    const bonus = Math.min(0.5, (this.combo - 1) * 0.05);
+    const xp = Math.round(m.def.xp * (m.elite ? 3 : 1) * (1 + bonus));
+    this.log(
+      `${m.elite ? "★ ELITE " : ""}${m.def.name} derrotado. +${xp} XP${bonus > 0 ? ` (combo +${Math.round(bonus * 100)}%)` : ""}, +${ryo} ryo.`,
+      m.elite ? "loot" : "combat",
+    );
+    if (this.combo > 1 && this.combo % 5 === 0) {
+      this.text(rp.x + 0.5, rp.y - 1.1, `COMBO x${this.combo}!`, "#ff9a3a", true);
+    }
+    if (m.elite) {
+      this.toast("Elite derrotado!", "Recompensa rara garantida", "loot");
+      this.rollEtapaDrop(true);
+      if (Math.random() < 0.5) this.rollEtapaDrop(true);
+      this.burst(rp.x + 0.5, rp.y + 0.5, "#ffd75a", 24, 4);
+      this.flash = 0.3;
+    }
+    this.gainXp(xp);
     if (Math.random() < 0.07) {
       const cons = this.drops.pool.filter((it) => it.group === "consumivel" && (it.rarity === "comum" || it.rarity === "incomum"));
       const it = cons[(Math.random() * cons.length) | 0];
@@ -832,6 +1059,7 @@ export class GameEngine {
 
   gainXp(n: number) {
     const s = this.save;
+    n = Math.round(n * (1 + (DOJUTSUS[s.dojutsu ?? "nenhum"].fx.xpP ?? 0) + (this.mods.xpP ?? 0)));
     s.xp += n;
     let leveled = false;
     while (s.xp >= xpToNext(s.level)) {
@@ -874,6 +1102,8 @@ export class GameEngine {
       t.sagas++;
       s.ryo += 150 + 60 * sagaIdx;
       this.toast("Saga concluída", `${name} • +2 pontos shuriken`, "saga");
+      this.save.story = Array.from(new Set([...(this.save.story ?? []), sagaIdx]));
+      this.emit({ t: "story", chapter: sagaIdx });
       this.log(`${name} concluída! +2 pontos shuriken.`, "quest");
       this.gainXp(200 + 100 * sagaIdx);
       if (t.sagas % TUNE.SAGAS_PER_RANK === 0) {
@@ -886,6 +1116,11 @@ export class GameEngine {
           s.chakra = this.stats.chakraMax;
           this.toast(`Novo rank: ${RANK_LABEL[next]}`, "Seu uniforme mudou. +2 pontos shuriken.", "rank");
           this.log(`Você foi promovido a ${RANK_LABEL[next]}!`, "quest");
+          if (s.dojutsu && s.dojutsu !== "nenhum") {
+            const dj = DOJUTSUS[s.dojutsu];
+            this.toast(dj.stages[rankIndex(next)], `Seu ${dj.name} evoluiu!`, "rank");
+            this.log(`Seu ${dj.name} despertou um novo estágio: ${dj.stages[rankIndex(next)]}.`, "quest");
+          }
           this.sfx("rank");
           this.emit({ t: "look" });
         }
@@ -893,9 +1128,9 @@ export class GameEngine {
     }
   }
 
-  private rollEtapaDrop() {
+  private rollEtapaDrop(elite = false) {
     const d = this.drops;
-    if (Math.random() > d.rules.itemChancePerEtapa) return;
+    if (!elite && Math.random() > d.rules.itemChancePerEtapa * (1 + (this.mods.dropP ?? 0))) return;
     const et = this.save.tree.etapas;
     const faixa = d.faixas.find((f) => et >= f.etapaMin && (f.etapaMax == null || et <= f.etapaMax)) ?? d.faixas[d.faixas.length - 1];
     const w = { ...d.rarityWeightsByFaixa[faixa.id] } as Record<Rarity, number>;
@@ -906,6 +1141,12 @@ export class GameEngine {
       const add = Math.min(per * ri, Math.max(0, d.rankBonus.maxTotalBonus - added));
       w[r] += add;
       added += add;
+    }
+    if (elite) {
+      w.comum = 0;
+      w.raro *= 2;
+      w.epico *= 2.5;
+      w.lendario *= 3;
     }
     let pick: PoolItem | undefined;
     for (let tries = 0; tries < 4 && !pick; tries++) {
@@ -930,7 +1171,8 @@ export class GameEngine {
   cdRemaining(i: number): number {
     return Math.max(0, this.cdEnd[i] - this.now);
   }
-  private setCd(i: number, ms: number) {
+  private setCd(i: number, msRaw: number) {
+    const ms = i === 0 ? msRaw : Math.round(msRaw * (1 - (this.mods.cdr ?? 0)));
     this.cdEnd[i] = this.now + ms;
     this.cdMax[i] = ms;
     this.gcdUntil = this.now + 380;
@@ -957,12 +1199,22 @@ export class GameEngine {
   }
   slotCost(i: number): number {
     if (i === 1 || i === 2) return 14;
-    if (i === 3 || i === 4) return 36;
+    if (i === 3 || i === 4) {
+      const f = this.fusionAt(i);
+      return f ? Math.round(fusionCost(f) * (1 + (this.mods.fusionCost ?? 0))) : 36;
+    }
     if (i === 5) return 10;
+    if (i === 7) return this.dj.active.cost;
     return 0;
   }
 
   castSlot(i: number): boolean {
+    const ok = this.castSlotInner(i);
+    if (ok && i !== 6) this.casts++;
+    return ok;
+  }
+
+  private castSlotInner(i: number): boolean {
     const s = this.save;
     const p = this.p;
     if (p.dead) return false;
@@ -997,7 +1249,7 @@ export class GameEngine {
         this.log("Chakra insuficiente.", "system");
         return false;
       }
-      const mult = 2.2 + 0.5 * (mast - 1);
+      const mult = (2.2 + 0.5 * (mast - 1)) * (1 + (this.mods.el?.[el] ?? 0));
       return this.castElement(i, el, mult, cost);
     }
 
@@ -1021,6 +1273,7 @@ export class GameEngine {
       }
       return this.castKawarimi(cost);
     }
+    if (i === 7) return this.castDojutsu(cost);
     return false;
   }
 
@@ -1115,6 +1368,30 @@ export class GameEngine {
         this.hitMonster(chain, mult * 0.55, "#fff29a");
       }
       this.flash = Math.max(this.flash, 0.35);
+    } else if (el === "yin" && t) {
+      this.sfx("fusion");
+      const rp = this.renderPos(t);
+      this.launch("fusion", t, rp.x + 0.5, rp.y + 0.5, 11, "#d8b8ff", "#2a0a40", () => {
+        const c = this.renderPos(t);
+        this.explosion(c.x + 0.5, c.y + 0.5, "#a070ff", "#1a0a2a", 1.5);
+        for (const m of [...this.monsters]) {
+          if (m.dying) continue;
+          const d = dist(m, t);
+          if (d > 1) continue;
+          this.hitMonster(m, m === t ? mult * 1.1 : mult * 0.6, "#c8a0ff");
+          m.stunUntil = Math.max(m.stunUntil, this.now + 1100);
+        }
+      });
+    } else if (el === "yang" && t) {
+      this.sfx("lightning");
+      const rp = this.renderPos(t);
+      this.bolt(prp.x + 0.5, prp.y + 0.2, rp.x + 0.5, rp.y + 0.4, "#fff6c0");
+      this.hitMonster(t, mult * 1.0, "#fff0a0");
+      const heal = Math.round(this.stats.hpMax * (0.1 + 0.02 * (s.tree.mastery.yang ?? 1)) * (1 + (this.mods.healP ?? 0)));
+      s.hp = Math.min(this.stats.hpMax, s.hp + heal);
+      this.text(prp.x + 0.5, prp.y - 0.3, `+${heal}`, "#6fdc7a");
+      this.burst(prp.x + 0.5, prp.y + 0.4, "#ffe9a0", 12, 2.2);
+      this.flash = Math.max(this.flash, 0.25);
     }
     return true;
   }
@@ -1135,27 +1412,84 @@ export class GameEngine {
       cy = p.y + dvec[p.dir][1] * 4;
     }
     s.chakra -= cost;
-    this.setCd(slot, 9000);
+    const big = f.tier === 3;
+    this.setCd(slot, big ? 14000 : 9000);
     p.castUntil = this.now + 500;
     p.lastCombat = this.now;
     this.log(`${f.name}: ${f.jutsu}!`, "combat");
     this.sfx("fusion");
-    const mastery = (s.tree.mastery[f.a] + s.tree.mastery[f.b]) / 2;
-    const mult = 4 + 0.4 * mastery;
+    const els = fusionElements(f);
+    const mastery = els.reduce((acc, e) => acc + s.tree.mastery[e], 0) / els.length;
+    const mult = ((big ? 6.5 : 4) + 0.4 * mastery) * (1 + (this.mods.fusionP ?? 0));
+    const R = big ? 3 : 2;
     this.launch("fusion", t, cx + 0.5, cy + 0.5, 12, f.color, f.color2, () => {
-      this.explosion(cx + 0.5, cy + 0.5, f.color2, f.color, 3);
-      this.flash = Math.max(this.flash, 0.5);
+      this.explosion(cx + 0.5, cy + 0.5, f.color2, f.color, big ? 4.5 : 3);
+      this.flash = Math.max(this.flash, big ? 0.85 : 0.5);
       this.shake = Math.min(1, this.shake + 0.6);
       this.sfx("hit");
       for (const m of [...this.monsters]) {
         if (m.dying) continue;
         const d = Math.max(Math.abs(m.x - cx), Math.abs(m.y - cy));
-        if (d <= 2) {
+        if (d <= R) {
           this.hitMonster(m, d === 0 ? mult * 1.2 : mult * 0.8, f.color);
-          if (d <= 1) m.stunUntil = this.now + 900;
+          if (d <= R - 1) m.stunUntil = this.now + (big ? 1500 : 900);
         }
       }
     });
+    return true;
+  }
+
+  private castDojutsu(cost: number): boolean {
+    const s = this.save;
+    const p = this.p;
+    const dj = this.dj;
+    const fx = dj.fx;
+    const st = this.djStage;
+    if (s.chakra < cost) {
+      this.log("Chakra insuficiente.", "system");
+      return false;
+    }
+    s.chakra -= cost;
+    this.setCd(7, dj.active.cd * 1000);
+    const rp = this.renderPos(p);
+    p.castUntil = this.now + 400;
+    if (fx.chakraBackA) {
+      const gain = Math.round(this.stats.chakraMax * fx.chakraBackA);
+      s.chakra = Math.min(this.stats.chakraMax, s.chakra + gain);
+      this.text(rp.x + 0.5, rp.y - 0.3, `+${gain} chakra`, "#7aa8ff");
+      this.burst(rp.x + 0.5, rp.y + 0.5, "#7ab0ff", 14, 2.4);
+      this.sfx("potion");
+      this.log(`${dj.active.name}: você controla a respiração e recupera chakra.`, "combat");
+      return true;
+    }
+    this.djUntil = this.now + (dj.active.dur + 3 * st + (this.mods.djDur ?? 0)) * 1000;
+    this.fx.push({ k: "ring", x: rp.x + 0.5, y: rp.y + 0.7, r: fx.blastR ?? 5, color: dj.color, t0: this.now, dur: 900 });
+    this.burst(rp.x + 0.5, rp.y + 0.4, dj.color, 22, 3.2);
+    this.flash = Math.max(this.flash, 0.3);
+    this.sfx("fusion");
+    this.toast(dj.stages[st], `${dj.active.name} ativado`, "info");
+    this.log(`${dj.active.name} ativado!`, "combat");
+    if (fx.healA) {
+      const heal = Math.round(this.stats.hpMax * fx.healA * (1 + (this.mods.healP ?? 0)));
+      s.hp = Math.min(this.stats.hpMax, s.hp + heal);
+      this.text(rp.x + 0.5, rp.y - 0.4, `+${heal}`, "#6fdc7a");
+    }
+    if (fx.genjutsu) {
+      for (const m of this.monsters) {
+        if (m.dying || dist(m, p) > 6) continue;
+        m.stunUntil = Math.max(m.stunUntil, this.now + (fx.genjutsu + 0.3 * st) * 1000);
+        const mp = this.renderPos(m);
+        this.text(mp.x + 0.5, mp.y - 0.4, "Genjutsu!", dj.color);
+      }
+    }
+    if (fx.blastR) {
+      this.shake = Math.min(1, this.shake + 0.35);
+      for (const m of [...this.monsters]) {
+        if (m.dying || dist(m, p) > fx.blastR) continue;
+        this.hitMonster(m, (fx.blastMult ?? 2) + 0.3 * st, dj.color);
+        m.stunUntil = Math.max(m.stunUntil, this.now + (fx.blastStun ?? 0.6) * 1000);
+      }
+    }
     return true;
   }
 
@@ -1305,7 +1639,9 @@ export class GameEngine {
     if (!info) return;
     const g = info.group;
     if (g === "consumivel") {
-      const e = consumableEffect(info.name, st.rarity);
+      const e0 = consumableEffect(info.name, st.rarity);
+      const pk = 1 + (this.mods.potionP ?? 0);
+      const e = { hp: Math.round(e0.hp * pk), chakra: Math.round(e0.chakra * pk) };
       if (s.hp >= this.stats.hpMax && s.chakra >= this.stats.chakraMax) {
         this.log("Vida e chakra já estão cheios.", "system");
         return;
@@ -1413,27 +1749,60 @@ export class GameEngine {
   }
 
   // ------------------------------------------------------------------ árvore shuriken
+  // ------------------------------------------------------------------ árvore de nós
+  private ensureTree() {
+    const t = this.save.tree;
+    if (!t.nodes) t.nodes = nodesFromMastery(t.mastery);
+    if (!t.nodes.includes("origin")) t.nodes.unshift("origin");
+    const inn = this.dj.innate;
+    if (inn && !t.fusions.includes(inn)) {
+      t.fusions.push(inn);
+      if (!t.equipped.ativa.includes(inn)) t.equipped.ativa.push(inn);
+    }
+  }
+  isAllocated(id: string): boolean {
+    return !!this.save.tree.nodes?.includes(id);
+  }
+  canAlloc(id: string): boolean {
+    const n = TREE.byId.get(id);
+    const t = this.save.tree;
+    if (!n || n.kind === "origin" || !t.nodes || t.nodes.includes(id)) return false;
+    if (pointsFree(t) < n.cost) return false;
+    return n.neighbors.some((x) => t.nodes!.includes(x));
+  }
+  allocNode(id: string): boolean {
+    if (!this.canAlloc(id)) return false;
+    const n = TREE.byId.get(id)!;
+    const t = this.save.tree;
+    t.nodes!.push(id);
+    t.spent += n.cost;
+    if (n.kind === "mastery" && n.el) t.mastery[n.el] = Math.max(t.mastery[n.el], n.level ?? 1);
+    this.recompute();
+    this.save.hp = Math.min(this.save.hp, this.stats.hpMax);
+    this.sfx(n.kind === "keystone" ? "rank" : "click");
+    this.log(n.kind === "mastery" && n.el ? `${ELEMENT_LABEL[n.el]}: ${STAGE_LABEL[t.mastery[n.el]]}.` : `Nó adquirido: ${n.name}.`, "quest");
+    return true;
+  }
   upgradeMastery(el: Element): boolean {
     const t = this.save.tree;
-    if (pointsFree(t) < 1 || t.mastery[el] >= MASTERY_MAX) return false;
-    t.mastery[el]++;
-    t.spent++;
-    this.recompute();
-    this.sfx("click");
-    this.log(`${ELEMENT_LABEL[el]}: ${STAGE_LABEL[t.mastery[el]]}.`, "quest");
-    return true;
+    if (t.mastery[el] >= MASTERY_MAX) return false;
+    return this.allocNode(`m:${el}:${t.mastery[el] + 1}`);
   }
   canUnlockFusion(f: Fusion): boolean {
     const t = this.save.tree;
-    return !t.fusions.includes(f.id) && t.mastery[f.a] >= MASTERY_MAX && t.mastery[f.b] >= MASTERY_MAX && pointsFree(t) >= 1;
+    if (t.fusions.includes(f.id)) return false;
+    if (!fusionElements(f).every((e) => t.mastery[e] >= MASTERY_MAX)) return false;
+    if (f.tier === 3 && rankIndex(this.save.rank) < 2) return false;
+    return pointsFree(t) >= fusionPoints(f);
   }
   unlockFusion(f: Fusion): boolean {
     if (!this.canUnlockFusion(f)) return false;
     const t = this.save.tree;
     t.fusions.push(f.id);
-    t.spent++;
-    this.log(`Fusão desbloqueada: ${f.name} (${f.jutsu}).`, "quest");
-    this.toast(f.name, `Fusão ${ELEMENT_LABEL[f.a]} + ${ELEMENT_LABEL[f.b]} desbloqueada`, "saga");
+    t.spent += fusionPoints(f);
+    const names = fusionElements(f).map((e) => ELEMENT_LABEL[e]).join(" + ");
+    this.log(`${f.tier === 3 ? "Kekkei Tōta" : "Kekkei Genkai"} desbloqueado: ${f.name} (${f.jutsu}).`, "quest");
+    this.toast(f.name, `${f.tier === 3 ? "Kekkei Tōta" : "Kekkei Genkai"} ${names} desbloqueado`, "saga");
     this.sfx("rank");
     return true;
   }
@@ -1472,8 +1841,10 @@ export class GameEngine {
     t.etapas = s.tree.etapas;
     t.sagas = s.tree.sagas;
     t.ranks = s.tree.ranks;
+    t.nodes = nodesFromMastery(t.mastery);
     s.tree = t;
     s.hotbar = [s.elements[0], s.elements[1]];
+    this.ensureTree();
     this.recompute();
     this.log("Pontos shuriken redistribuídos.", "system");
     return true;
@@ -1503,28 +1874,71 @@ export class GameEngine {
     this.travelCdUntil = this.now + (id === "plaza" ? 4000 : 12000);
     this.poof(spot.x + 0.5, spot.y + 0.5);
     this.sfx("travel");
+    this.travels++;
     this.log(`Viajou para: ${d.label}.`, "system");
     for (const m of this.monsters) m.aggro = false;
     return true;
   }
 
   // ------------------------------------------------------------------ caça automática
+  get bot(): BotConfig {
+    return { ...DEFAULT_BOT, ...(this.save.bot ?? {}) };
+  }
+  setBot(patch: Partial<BotConfig>) {
+    this.save.bot = { ...(this.save.bot ?? {}), ...patch };
+  }
+  private hasConsumable(): boolean {
+    return this.save.inventory.some((it) => it && this.items.get(it.itemId)?.group === "consumivel" && it.count > 0);
+  }
+  private autoHeal(): boolean {
+    const s = this.save;
+    const fx = this.dj.fx;
+    if (fx.healA && this.dj.id !== "nenhum" && !this.djActive && this.now >= this.cdEnd[7] && this.now >= this.gcdUntil && s.chakra >= this.slotCost(7)) return this.castSlot(7);
+    const slot = s.hotbar[0] === "yang" ? 1 : s.hotbar[1] === "yang" ? 2 : -1;
+    if (slot > 0 && (s.tree.mastery.yang ?? 0) >= 1 && this.target && this.now >= this.cdEnd[slot] && this.now >= this.gcdUntil && s.chakra >= 14) return this.castSlot(slot);
+    return false;
+  }
+
   private autoThink() {
     const s = this.save;
     const p = this.p;
-    // poção
-    if (s.hp / this.stats.hpMax < 0.35) this.castSlot(6);
-    else if (s.chakra / this.stats.chakraMax < 0.1 && this.now > this.cdEnd[6]) this.castSlot(6);
+    const c = this.bot;
+    const hpPct = (s.hp / this.stats.hpMax) * 100;
+    const ckPct = (s.chakra / this.stats.chakraMax) * 100;
+    const nearCount = (r: number) => this.monsters.filter((m) => !m.dying && dist(m, p) <= r).length;
+
+    // ---- sobrevivência
+    if (c.kawarimiHp && hpPct < c.kawarimiHp && nearCount(2) > 0 && this.now >= this.cdEnd[5] && s.chakra >= 10) {
+      if (this.castSlot(5)) return;
+    }
+    if (c.potHp && hpPct < c.potHp) this.castSlot(6);
+    else if (c.potCk && ckPct < c.potCk && this.now >= this.cdEnd[6]) this.castSlot(6);
+    if (c.returnLow && hpPct < 30 && !this.hasConsumable() && this.world.isUrban(p.x, p.y) === false) {
+      if (this.travel("plaza")) {
+        this.autoHunt = false;
+        this.log("Caça automática: sem poções e vida baixa — voltando à Praça.", "system");
+        return;
+      }
+    }
+
+    // ---- alvo
     const mi = this.mission;
     const wanted = mi.type === "kill" ? mi.monsters ?? [] : [];
-    if (!this.target || this.target.dying) {
+    const R = c.range;
+    if (!this.target || this.target.dying || dist(this.target, p) > R + 2) {
       let best: Monster | null = null;
       let bs = 1e9;
       for (const m of this.monsters) {
         if (m.dying) continue;
+        if (c.ignoreElite && m.elite) continue;
         const d = dist(m, p);
-        if (d > 18) continue;
-        const sc = d + (wanted.includes(m.def.id) ? 0 : 6);
+        if (d > R) continue;
+        const isWanted = wanted.length === 0 || wanted.includes(m.def.id);
+        let sc = d + (isWanted ? 0 : 8);
+        if (!c.keepCombo) {
+          if (c.prefer === "elite" && m.elite) sc -= 12;
+          else if (c.prefer === "weak") sc = m.hp / 12 + d * 0.5 + (isWanted ? 0 : 8);
+        }
         if (sc < bs) {
           bs = sc;
           best = m;
@@ -1532,26 +1946,40 @@ export class GameEngine {
       }
       this.target = best;
     }
+
     if (this.target) {
-      const d = dist(this.target, p);
+      const t = this.target;
+      const d = dist(t, p);
+      if (c.healHp && hpPct < c.healHp) this.autoHeal();
       if (d <= 7) {
-        // usa o melhor jutsu disponível
-        const order = [3, 4, 1, 2];
-        for (const slot of order) {
-          if (this.now >= this.cdEnd[slot] && this.now >= this.gcdUntil && s.chakra >= this.slotCost(slot) + 4) {
-            if ((slot === 3 || slot === 4) && !this.fusionAt(slot)) continue;
-            if ((slot === 1 || slot === 2) && s.tree.mastery[s.hotbar[slot - 1]] < 1) continue;
-            if (slot === 3 || slot === 4) {
-              if (this.monsters.filter((m) => !m.dying && dist(m, this.target!) <= 2).length < 2 && d > 2) continue;
-            }
-            if (this.castSlot(slot)) break;
+        const reserve = (c.reserveCk / 100) * this.stats.chakraMax;
+        const groupN = this.monsters.filter((m) => !m.dying && dist(m, t) <= 2).length;
+        const SLOT: Record<string, number> = { f1: 3, f2: 4, e1: 1, e2: 2 };
+        for (const key of c.order) {
+          const slot = SLOT[key];
+          if (slot == null) continue;
+          if (this.now < this.cdEnd[slot] || this.now < this.gcdUntil) continue;
+          if (s.chakra - this.slotCost(slot) < reserve) continue;
+          if (slot === 3 || slot === 4) {
+            if (!this.fusionAt(slot) || c.fusion === "off") continue;
+            if (c.fusion === "group" && !(groupN >= 2 || t.elite || d <= 2)) continue;
+          } else if ((s.tree.mastery[s.hotbar[slot - 1]] ?? 0) < 1) continue;
+          if (this.castSlot(slot)) break;
+        }
+        // dojutsu / linhagem
+        if (this.now >= this.cdEnd[7] && this.now >= this.gcdUntil && !this.djActive) {
+          if (this.dj.id === "nenhum") {
+            if (ckPct < 25) this.castSlot(7);
+          } else if (c.dojutsu !== "off" && s.chakra - this.slotCost(7) >= reserve * 0.5) {
+            const ok = c.dojutsu === "always" || t.elite || (c.dojutsu === "group" && nearCount(4) >= 3);
+            if (ok && (c.dojutsu !== "elite" || t.elite)) this.castSlot(7);
           }
         }
-        if (s.hp / this.stats.hpMax < 0.5 && this.now >= this.cdEnd[5] && d <= 2 && s.chakra >= 10) this.castSlot(5);
       }
       return;
     }
-    // sem alvos: caminha até o spawn mais próximo do tipo desejado
+
+    // ---- sem alvos: vai até o acampamento mais próximo dos monstros da missão
     if (p.path.length || this.now < p.t0 + p.dur) return;
     let best: SpawnPoint | null = null;
     let bd = 1e9;
@@ -1571,9 +1999,18 @@ export class GameEngine {
         return;
       }
     }
+    // nada por perto: viaja para a zona certa
+    if (c.autoTravel && wanted.length && this.now - p.lastCombat > 4500 && this.now >= this.travelCdUntil) {
+      const z = this.zoneForMonsters(wanted);
+      if (z && dist(p, z) > (z.r ?? 30) * 0.8) {
+        this.log(`Caça automática: indo para ${z.label}.`, "system");
+        this.travel(z.id);
+        return;
+      }
+    }
     if (this.now - this.autoNote > 8000) {
       this.autoNote = this.now;
-      this.log("Caça automática: nenhum alvo da missão por perto. Use a Viagem rápida (B).", "system");
+      this.log("Caça automática: nenhum alvo da missão por perto. Aguarde o respawn ou use a Viagem rápida (B).", "system");
     }
   }
 

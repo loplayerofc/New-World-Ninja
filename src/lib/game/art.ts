@@ -875,7 +875,6 @@ export interface BeastSpec {
 
 function drawBeast(g: CanvasRenderingContext2D, dir: "S" | "N" | "E", frame: number, s: BeastSpec) {
   const P = (x: number, y: number, w: number, h: number, c: string) => px(g, x, y, w, h, c);
-  const walk = frame === 1 || frame === 2;
   const bite = frame === 3;
   if (s.mouse) {
     if (dir === "E") {

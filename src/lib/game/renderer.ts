@@ -2,7 +2,8 @@ import { missionAt } from "./constants";
 import { CELL, TREE_H, TREE_W, TS, mk, type Atlas, type Cv } from "./art";
 import type { Fx, GameEngine, Npc } from "./engine";
 import type { SpriteBank } from "./sprites";
-import { FAM, SOL, hash2 } from "./world";
+import { FAM, SOL, URBAN, hash2 } from "./world";
+
 
 const BLOCKS = new Set<number>([SOL.HOUSE, SOL.ROCK, SOL.ROOF_CLAY, SOL.ROOF_SLATE, SOL.SANDSTONE]);
 const PRIO: Record<number, number> = { [FAM.SNOW]: 5, [FAM.GRASS]: 4, [FAM.DIRT]: 3, [FAM.SAND]: 2 };
@@ -58,6 +59,37 @@ interface Fly {
   sp: number;
 }
 
+interface FxCfg {
+  kind: "leaf" | "snow" | "sand" | "rain" | "mote";
+  n: number;
+  speed: number;
+  colors: string[];
+  tint?: string;
+  tintA: number;
+  fog?: string;
+  rays?: boolean;
+  frost?: boolean;
+  haze?: boolean;
+  lightning?: boolean;
+  flies?: boolean;
+}
+const FX_MODES: Record<string, FxCfg> = {
+  konoha: { kind: "leaf", n: 46, speed: 1, colors: ["#e0782a", "#c43c28", "#ffb04a", "#a8401c", "#d8a030"], tintA: 0, flies: true },
+  forest: { kind: "leaf", n: 34, speed: 0.8, colors: ["#6aa84a", "#8cc860", "#d8d070", "#4f8a3a", "#e0a040"], tint: "rgba(50,130,60,A)", tintA: 0.05, rays: true, flies: true },
+  road: { kind: "mote", n: 60, speed: 1, colors: ["rgba(240,222,170,0.6)", "rgba(255,240,200,0.45)"], tint: "rgba(190,150,90,A)", tintA: 0.045 },
+  dust: { kind: "mote", n: 90, speed: 1, colors: ["rgba(200,190,200,0.6)", "rgba(150,140,150,0.5)"], tint: "rgba(110,100,120,A)", tintA: 0.09, fog: "rgba(150,140,160,A)" },
+  rain: { kind: "rain", n: 110, speed: 1, colors: ["rgba(190,210,255,0.5)", "rgba(160,190,240,0.4)"], tint: "rgba(25,40,75,A)", tintA: 0.2, fog: "rgba(120,140,175,A)" },
+  storm: { kind: "rain", n: 175, speed: 1.5, colors: ["rgba(200,215,255,0.55)", "rgba(170,195,250,0.45)"], tint: "rgba(10,18,45,A)", tintA: 0.32, fog: "rgba(90,105,140,A)", lightning: true },
+  wild: { kind: "leaf", n: 38, speed: 0.7, colors: ["#5a3a2a", "#7a4a2a", "#3a4a30", "#8a6a30"], tint: "rgba(45,25,60,A)", tintA: 0.1, fog: "rgba(70,50,85,A)", flies: true },
+  snow: { kind: "snow", n: 130, speed: 1, colors: ["#ffffff"], tint: "rgba(170,200,255,A)", tintA: 0.1, frost: true },
+  desert: { kind: "sand", n: 90, speed: 1, colors: ["rgba(236,208,150,0.55)", "rgba(250,225,170,0.45)", "rgba(210,175,120,0.5)"], tint: "rgba(255,190,100,A)", tintA: 0.1, haze: true },
+};
+
+function hexA(hex: string, a: number): string {
+  const n = parseInt(hex.slice(1), 16);
+  return `rgba(${(n >> 16) & 255},${(n >> 8) & 255},${n & 255},${a})`;
+}
+
 export class Renderer {
   ctx: CanvasRenderingContext2D;
   W = 0;
@@ -75,6 +107,12 @@ export class Renderer {
   private mini: Cv;
   private lastReal = 0;
   private winLights: { x: number; y: number }[] = [];
+  private fxMode = "konoha";
+  private fxFade = 1;
+  private fxCheckAt = 0;
+  private fxTarget = "konoha";
+  private lightning = 0;
+  private nextBolt = 0;
 
   constructor(
     private canvas: HTMLCanvasElement,
@@ -92,7 +130,7 @@ export class Renderer {
       this.lanternRows.set(l.y, arr);
     }
     this.mini = this.buildMinimap();
-    for (let i = 0; i < 46; i++) this.leaves.push(this.newLeaf(true));
+    for (let i = 0; i < 180; i++) this.leaves.push(this.newLeaf(true));
     for (let i = 0; i < 28; i++) this.flies.push({ x: Math.random(), y: Math.random(), ph: Math.random() * 6.28, sp: 0.4 + Math.random() * 0.8 });
   }
 
@@ -177,7 +215,7 @@ export class Renderer {
     const y1 = Math.ceil(camY + this.H / 2 / T) + 1;
     const wf = Math.floor(realNow / 420) % 4;
     const phase = eng.dayPhase;
-    const night = nightness(phase);
+    const night = nightness(phase) * (eng.djNight ? 0.4 : 1);
 
     // ---------- chão ----------
     for (let y = y0; y <= y1; y++) {
@@ -282,6 +320,7 @@ export class Renderer {
 
     // ---------- atmosfera ----------
     this.drawAmbientParticles(ctx, dtReal, night, realNow);
+    this.drawDojutsuFx(ctx, sx(pp.x + 0.5), sy(pp.y + 0.5), T, realNow);
     this.drawVignette(ctx, night);
     if (eng.flash > 0) {
       ctx.fillStyle = `rgba(255,255,255,${Math.min(0.5, eng.flash * 0.7)})`;
@@ -319,7 +358,6 @@ export class Renderer {
 
   private collectEntities() {
     const eng = this.eng;
-    const T = this.tile;
     const sc = this.zoom;
     const now = eng.now;
     const out: { row: number; draw: (sx: (v: number) => number, sy: (v: number) => number) => void }[] = [];
@@ -382,6 +420,29 @@ export class Renderer {
           let frame = 0;
           if (now < m.atkUntil) frame = 3;
           else if (eng.isMoving(m)) frame = 1 + (Math.floor(now / 140) % 2);
+          if (m.elite) {
+            // aura dourada pulsante dos monstros ELITE
+            const ex = sxf(rp.x + 0.5);
+            const ey = syf(rp.y + 1);
+            const pulse = 0.55 + 0.45 * Math.sin(now / 170);
+            ctx.save();
+            ctx.globalAlpha = alpha * 0.5 * pulse;
+            ctx.fillStyle = "#ffc933";
+            ctx.beginPath();
+            ctx.ellipse(ex, ey - 2 * sc, 14 * sc, 5.5 * sc, 0, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.globalAlpha = alpha * 0.95;
+            ctx.strokeStyle = "#fff0a0";
+            ctx.lineWidth = 1.5;
+            ctx.stroke();
+            ctx.globalAlpha = alpha * 0.8;
+            ctx.fillStyle = "#ffe58a";
+            for (let i = 0; i < 3; i++) {
+              const a = now / 420 + i * 2.1;
+              ctx.fillRect(ex + Math.cos(a) * 11 * sc, ey - 8 * sc - ((now / 40 + i * 9) % 22) * sc * 0.6, 2 * sc / 1.5, 2 * sc / 1.5);
+            }
+            ctx.restore();
+          }
           drawSprite(sheet, m.dir, frame, rp.x, rp.y, sxf, syf, alpha, now < m.flashUntil);
         },
       });
@@ -694,47 +755,206 @@ export class Renderer {
     return `rgb(${(n >> 16) & 255},${(n >> 8) & 255},${n & 255})`;
   }
 
-  private drawAmbientParticles(ctx: CanvasRenderingContext2D, dtReal: number, night: number, realNow: number) {
+  // ---------------------------------------------------------------------------------
+  // EFEITOS DE TELA POR REGIÃO
+  private biomeOf(): string {
     const eng = this.eng;
+    const w = eng.world;
+    const p = eng.p;
+    if (w.isUrban(p.x, p.y)) return "konoha";
+    const f = w.fam(p.x, p.y);
+    if (f === FAM.SNOW) return "snow";
+    if (f === FAM.SAND) return "desert";
+    const dOut = Math.max(URBAN.x0 - p.x, p.x - URBAN.x1, URBAN.y0 - p.y, p.y - URBAN.y1);
+    const block = Math.floor(eng.dayPhase * 8); // blocos de 3h de jogo: o tempo muda sozinho
+    const stormy = hash2(block, 7) % 100 < 40;
+    if (f === FAM.STONE) return stormy ? "rain" : "dust";
+    if (dOut < 40) return "forest";
+    if (dOut < 110) return stormy && hash2(block, 9) % 2 === 0 ? "rain" : "road";
+    return stormy ? "storm" : "wild";
+  }
+
+  private drawAmbientParticles(ctx: CanvasRenderingContext2D, dtReal: number, night: number, realNow: number) {
     const dt = dtReal / 1000;
-    const snowy = eng.world.fam(eng.p.x, eng.p.y) === FAM.SNOW;
     const sc = this.zoom;
-    const wind = Math.sin(realNow / 4000) * 20;
-    for (const l of this.leaves) {
-      l.ph += dt * 2;
-      l.x += (snowy ? wind * 0.3 + 6 : l.vx + wind) * dt;
-      l.y += (snowy ? l.vy * 1.3 : l.vy * 0.8) * dt;
-      l.r += l.vr * dt;
-      if (l.y > this.H + 20 || l.x > this.W + 40) {
-        const nl = this.newLeaf(false);
-        nl.x = Math.random() * this.W - 40;
-        Object.assign(l, nl);
+    const W = this.W;
+    const H = this.H;
+    // troca suave de região: some o efeito antigo, aparece o novo
+    if (realNow > this.fxCheckAt) {
+      this.fxCheckAt = realNow + 600;
+      this.fxTarget = this.biomeOf();
+    }
+    if (this.fxTarget !== this.fxMode) {
+      this.fxFade -= dt * 1.4;
+      if (this.fxFade <= 0) {
+        this.fxMode = this.fxTarget;
+        this.fxFade = 0;
+        const cfg = FX_MODES[this.fxMode];
+        for (const l of this.leaves) {
+          l.c = cfg.colors[(Math.random() * cfg.colors.length) | 0];
+          l.x = Math.random() * W;
+          l.y = Math.random() * H;
+        }
       }
-      const sway = Math.sin(l.ph) * 10;
+    } else if (this.fxFade < 1) this.fxFade = Math.min(1, this.fxFade + dt * 1.1);
+    const cfg = FX_MODES[this.fxMode];
+    const fade = this.fxFade;
+    const wind = Math.sin(realNow / 4000) * 20;
+    const n = Math.min(this.leaves.length, cfg.n);
+
+    for (let i = 0; i < n; i++) {
+      const l = this.leaves[i];
+      l.ph += dt * 2;
       ctx.save();
-      ctx.translate(l.x + sway, l.y);
-      if (snowy) {
-        ctx.fillStyle = "rgba(255,255,255,0.85)";
-        const s = (l.s * 0.5 + 1) * (sc / 2);
-        ctx.fillRect(-s / 2, -s / 2, s, s);
-      } else {
-        ctx.rotate(l.r);
-        ctx.fillStyle = l.c;
-        const s = l.s * (sc / 2);
-        ctx.fillRect(-s, -s * 0.4, s * 2, s * 0.8);
-        ctx.fillStyle = "rgba(255,255,255,0.18)";
-        ctx.fillRect(-s, -s * 0.4, s * 2, 1);
+      ctx.globalAlpha = fade;
+      switch (cfg.kind) {
+        case "leaf": {
+          l.x += (l.vx + wind) * dt * cfg.speed;
+          l.y += l.vy * 0.8 * dt * cfg.speed;
+          l.r += l.vr * dt;
+          if (l.y > H + 20 || l.x > W + 40) this.respawn(l, true);
+          ctx.translate(l.x + Math.sin(l.ph) * 10, l.y);
+          ctx.rotate(l.r);
+          ctx.fillStyle = l.c;
+          const sz = l.s * (sc / 2);
+          ctx.fillRect(-sz, -sz * 0.4, sz * 2, sz * 0.8);
+          ctx.fillStyle = "rgba(255,255,255,0.18)";
+          ctx.fillRect(-sz, -sz * 0.4, sz * 2, 1);
+          break;
+        }
+        case "snow": {
+          l.x += (wind * 0.3 + 6 + Math.sin(l.ph) * 6) * dt;
+          l.y += l.vy * 1.3 * dt;
+          if (l.y > H + 10 || l.x > W + 20) this.respawn(l, true);
+          ctx.fillStyle = "rgba(255,255,255,0.88)";
+          const sz = (l.s * 0.5 + 1) * (sc / 2);
+          ctx.fillRect(l.x - sz / 2, l.y - sz / 2, sz, sz);
+          break;
+        }
+        case "sand": {
+          l.x += (150 + l.vx * 3 + wind * 3) * dt;
+          l.y += (Math.sin(l.ph) * 14 + 6) * dt;
+          if (l.x > W + 60) {
+            l.x = -60;
+            l.y = Math.random() * H;
+          }
+          ctx.strokeStyle = l.c;
+          ctx.lineWidth = Math.max(1, sc * 0.6);
+          ctx.beginPath();
+          ctx.moveTo(l.x, l.y);
+          ctx.lineTo(l.x - (14 + l.s * 5) * (sc / 2), l.y - 1);
+          ctx.stroke();
+          break;
+        }
+        case "rain": {
+          const fast = cfg.speed;
+          l.x += -60 * fast * dt;
+          l.y += (520 + l.vy * 6) * fast * dt;
+          if (l.y > H + 20 || l.x < -40) {
+            l.y = -20 - Math.random() * 60;
+            l.x = Math.random() * (W + 120);
+          }
+          ctx.strokeStyle = l.c;
+          ctx.lineWidth = Math.max(1, sc * 0.55);
+          ctx.beginPath();
+          ctx.moveTo(l.x, l.y);
+          ctx.lineTo(l.x + 5 * fast, l.y - (12 + l.s * 2) * (sc / 2));
+          ctx.stroke();
+          break;
+        }
+        case "mote": {
+          l.x += (6 + wind * 0.5 + Math.sin(l.ph * 0.7) * 8) * dt;
+          l.y += (Math.cos(l.ph * 0.5) * 5 - 2) * dt;
+          if (l.x > W + 10) l.x = -10;
+          if (l.x < -20) l.x = W + 10;
+          if (l.y > H + 10) l.y = -10;
+          if (l.y < -20) l.y = H + 10;
+          ctx.fillStyle = l.c;
+          const sz = (1 + l.s * 0.3) * (sc / 2);
+          ctx.fillRect(l.x, l.y, sz, sz);
+          break;
+        }
       }
       ctx.restore();
     }
-    if (night > 0.35 && !snowy) {
+
+    // sol filtrado entre as árvores (floresta, de dia)
+    if (cfg.rays && night < 0.5) {
+      ctx.save();
+      ctx.globalCompositeOperation = "lighter";
+      for (let i = 0; i < 4; i++) {
+        const x = ((i * 0.27 + realNow / 90000) % 1.2) * W - W * 0.1;
+        const gr = ctx.createLinearGradient(x, 0, x + W * 0.18, H);
+        const a = (0.045 + 0.02 * Math.sin(realNow / 1700 + i * 2)) * fade * (1 - night);
+        gr.addColorStop(0, `rgba(255,244,190,${a})`);
+        gr.addColorStop(1, "rgba(255,244,190,0)");
+        ctx.fillStyle = gr;
+        ctx.beginPath();
+        ctx.moveTo(x, 0);
+        ctx.lineTo(x + W * 0.1, 0);
+        ctx.lineTo(x + W * 0.32, H);
+        ctx.lineTo(x + W * 0.16, H);
+        ctx.fill();
+      }
+      ctx.restore();
+    }
+    // névoa
+    if (cfg.fog) {
+      for (let i = 0; i < 3; i++) {
+        const fx = (((realNow / 60000 + i * 0.37) % 1.4) - 0.2) * W;
+        const fy = H * (0.25 + i * 0.3);
+        const gr = ctx.createRadialGradient(fx, fy, 0, fx, fy, W * 0.4);
+        gr.addColorStop(0, cfg.fog.replace("A", String(0.16 * fade)));
+        gr.addColorStop(1, cfg.fog.replace("A", "0"));
+        ctx.fillStyle = gr;
+        ctx.fillRect(0, 0, W, H);
+      }
+    }
+    // tom da região
+    if (cfg.tint) {
+      ctx.fillStyle = cfg.tint.replace("A", String(cfg.tintA * fade));
+      ctx.fillRect(0, 0, W, H);
+    }
+    // calor do deserto: faixas ondulantes
+    if (cfg.haze) {
+      ctx.save();
+      ctx.globalAlpha = 0.06 * fade;
+      ctx.fillStyle = "#ffe0a0";
+      for (let y = 0; y < H; y += 26) {
+        const off = Math.sin(realNow / 700 + y * 0.05) * 6;
+        ctx.fillRect(off, y, W, 2);
+      }
+      ctx.restore();
+    }
+    // gelo nas bordas da tela
+    if (cfg.frost) {
+      const gr = ctx.createRadialGradient(W / 2, H / 2, Math.min(W, H) * 0.35, W / 2, H / 2, Math.max(W, H) * 0.7);
+      gr.addColorStop(0, "rgba(200,230,255,0)");
+      gr.addColorStop(1, `rgba(200,230,255,${0.38 * fade})`);
+      ctx.fillStyle = gr;
+      ctx.fillRect(0, 0, W, H);
+    }
+    // relâmpagos
+    if (cfg.lightning) {
+      if (realNow > this.nextBolt) {
+        this.nextBolt = realNow + 4000 + Math.random() * 9000;
+        this.lightning = 1;
+      }
+    }
+    if (this.lightning > 0) {
+      ctx.fillStyle = `rgba(220,230,255,${this.lightning * 0.45})`;
+      ctx.fillRect(0, 0, W, H);
+      this.lightning = Math.max(0, this.lightning - dt * 2.6);
+    }
+    // vagalumes (noite, regiões verdes)
+    if (night > 0.35 && cfg.flies) {
       ctx.save();
       ctx.globalCompositeOperation = "lighter";
       for (const f of this.flies) {
-        const t = realNow / 1000 * f.sp + f.ph;
-        const x = ((f.x * this.W + Math.sin(t * 0.9) * 60 + Math.sin(t * 2.1) * 20) % this.W + this.W) % this.W;
-        const y = ((f.y * this.H + Math.cos(t * 0.7) * 40 + Math.cos(t * 1.7) * 15) % this.H + this.H) % this.H;
-        const a = (0.3 + 0.7 * Math.max(0, Math.sin(t * 2.4))) * night;
+        const t = (realNow / 1000) * f.sp + f.ph;
+        const x = ((f.x * W + Math.sin(t * 0.9) * 60 + Math.sin(t * 2.1) * 20) % W + W) % W;
+        const y = ((f.y * H + Math.cos(t * 0.7) * 40 + Math.cos(t * 1.7) * 15) % H + H) % H;
+        const a = (0.3 + 0.7 * Math.max(0, Math.sin(t * 2.4))) * night * fade;
         const g = ctx.createRadialGradient(x, y, 0, x, y, 9 * (sc / 2));
         g.addColorStop(0, `rgba(210,255,120,${a})`);
         g.addColorStop(1, "rgba(180,255,90,0)");
@@ -745,6 +965,140 @@ export class Renderer {
       }
       ctx.restore();
     }
+  }
+
+  private respawn(l: Leaf, top: boolean) {
+    const nl = this.newLeaf(false);
+    nl.x = Math.random() * this.W - 40;
+    nl.c = l.c;
+    if (!top) nl.y = Math.random() * this.H;
+    Object.assign(l, nl);
+  }
+
+  // Olhos do personagem: Sharingan (vermelho) / Byakugan (lavanda)
+  private drawDojutsuFx(ctx: CanvasRenderingContext2D, px: number, py: number, T: number, realNow: number) {
+    const eng = this.eng;
+    if (!eng.djActive) return;
+    const dj = eng.dj;
+    const fade = Math.min(1, eng.djRemaining / 1200);
+    const W = this.W;
+    const H = this.H;
+    ctx.save();
+    if (dj.id === "sharingan") {
+      ctx.fillStyle = `rgba(150,0,18,${0.09 * fade})`;
+      ctx.fillRect(0, 0, W, H);
+      const gr = ctx.createRadialGradient(W / 2, H / 2, Math.min(W, H) * 0.3, W / 2, H / 2, Math.max(W, H) * 0.7);
+      gr.addColorStop(0, "rgba(120,0,10,0)");
+      gr.addColorStop(1, `rgba(110,0,14,${0.5 * fade})`);
+      ctx.fillStyle = gr;
+      ctx.fillRect(0, 0, W, H);
+      const n = Math.min(3, 1 + eng.djStage);
+      const R = T * 1.15;
+      for (let i = 0; i < n; i++) {
+        const a = realNow / 480 + (i * Math.PI * 2) / n;
+        const x = px + Math.cos(a) * R;
+        const y = py + T * 0.25 + Math.sin(a) * R * 0.45;
+        ctx.globalAlpha = 0.95 * fade;
+        ctx.fillStyle = "#ff2a3a";
+        ctx.beginPath();
+        ctx.arc(x, y, T * 0.17, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = "#0a0406";
+        ctx.beginPath();
+        ctx.arc(x, y, T * 0.12, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.strokeStyle = "#0a0406";
+        ctx.lineWidth = T * 0.07;
+        ctx.beginPath();
+        ctx.arc(x, y, T * 0.2, a + 0.6, a + 1.9);
+        ctx.stroke();
+      }
+    } else if (dj.id === "byakugan") {
+      ctx.fillStyle = `rgba(200,200,255,${0.07 * fade})`;
+      ctx.fillRect(0, 0, W, H);
+      const gr = ctx.createRadialGradient(W / 2, H / 2, Math.min(W, H) * 0.32, W / 2, H / 2, Math.max(W, H) * 0.7);
+      gr.addColorStop(0, "rgba(190,190,255,0)");
+      gr.addColorStop(1, `rgba(190,190,255,${0.4 * fade})`);
+      ctx.fillStyle = gr;
+      ctx.fillRect(0, 0, W, H);
+      // veias do Byakugan nas bordas
+      ctx.strokeStyle = `rgba(150,150,220,${0.35 * fade})`;
+      ctx.lineWidth = 1;
+      const cx = W / 2;
+      const cy = H / 2;
+      for (let i = 0; i < 36; i++) {
+        const a = (i / 36) * Math.PI * 2;
+        const r0 = Math.max(W, H) * 0.42;
+        const r1 = r0 + 40 + ((i * 37) % 70);
+        ctx.beginPath();
+        ctx.moveTo(cx + Math.cos(a) * r0 * 1.2, cy + Math.sin(a) * r0 * 0.9);
+        ctx.lineTo(cx + Math.cos(a) * r1 * 1.2, cy + Math.sin(a) * r1 * 0.9);
+        ctx.stroke();
+      }
+      // pulso de chakra em volta do jogador (visão 360°)
+      for (let k = 0; k < 2; k++) {
+        const ph = ((realNow / 1600 + k * 0.5) % 1);
+        ctx.globalAlpha = (1 - ph) * 0.55 * fade;
+        ctx.strokeStyle = "#e4e4ff";
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.ellipse(px, py + T * 0.3, T * (0.8 + ph * 4.5), T * (0.4 + ph * 2.2), 0, 0, Math.PI * 2);
+        ctx.stroke();
+      }
+    } else {
+      // Rinnegan / Tenseigan / Jōgan: tom e vinheta na cor da linhagem + marcas próprias
+      const col = dj.color;
+      const gr = ctx.createRadialGradient(W / 2, H / 2, Math.min(W, H) * 0.3, W / 2, H / 2, Math.max(W, H) * 0.7);
+      gr.addColorStop(0, "rgba(0,0,0,0)");
+      gr.addColorStop(1, hexA(dj.color2, 0.55 * fade));
+      ctx.fillStyle = gr;
+      ctx.fillRect(0, 0, W, H);
+      ctx.fillStyle = hexA(col, 0.06 * fade);
+      ctx.fillRect(0, 0, W, H);
+      if (dj.id === "rinnegan") {
+        // ondulações concêntricas (anéis do Samsara)
+        for (let k = 0; k < 4; k++) {
+          const ph = (realNow / 2200 + k * 0.25) % 1;
+          ctx.globalAlpha = (1 - ph) * 0.6 * fade;
+          ctx.strokeStyle = col;
+          ctx.lineWidth = 2;
+          ctx.beginPath();
+          ctx.ellipse(px, py + T * 0.3, T * (0.6 + ph * 5), T * (0.3 + ph * 2.5), 0, 0, Math.PI * 2);
+          ctx.stroke();
+        }
+      } else if (dj.id === "tenseigan") {
+        // faíscas de chakra lunar subindo
+        ctx.fillStyle = col;
+        for (let i = 0; i < 14; i++) {
+          const t = (realNow / 1800 + i / 14) % 1;
+          ctx.globalAlpha = (1 - t) * 0.8 * fade;
+          const x = px + Math.sin(i * 7.3 + realNow / 900) * T * 1.1;
+          const y = py + T * 0.4 - t * T * 2.6;
+          ctx.fillRect(x, y, 3, 3);
+        }
+        ctx.globalAlpha = 0.35 * fade;
+        ctx.strokeStyle = "#ffffff";
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.arc(px, py - T * 0.1, T * (1.2 + Math.sin(realNow / 300) * 0.06), 0, Math.PI * 2);
+        ctx.stroke();
+      } else {
+        // Jōgan: linhas de fronteira (grade) e mira ao redor do jogador
+        ctx.strokeStyle = col;
+        ctx.lineWidth = 1;
+        ctx.globalAlpha = 0.22 * fade;
+        for (let x = (realNow / 40) % 64; x < W; x += 64) {
+          ctx.beginPath();
+          ctx.moveTo(x, 0);
+          ctx.lineTo(x, H);
+          ctx.stroke();
+        }
+        ctx.globalAlpha = 0.7 * fade;
+        const r = T * 1.1;
+        ctx.strokeRect(px - r, py - r * 0.8, r * 2, r * 1.6);
+      }
+    }
+    ctx.restore();
   }
 
   private drawVignette(ctx: CanvasRenderingContext2D, night: number) {
@@ -810,11 +1164,11 @@ export class Renderer {
       const rp = eng.renderPos(m);
       const cx = sxf(rp.x + 0.5);
       const top = syf(rp.y) - 3 * sc;
-      const show = m === tgt || m.hp < m.hpMax;
+      const show = m === tgt || m.hp < m.hpMax || m.elite || (eng.djShowHp && Math.max(Math.abs(m.x - eng.p.x), Math.abs(m.y - eng.p.y)) <= 12);
       if (show) {
-        const w = 30 * sc;
-        this.bar(ctx, cx - w / 2, top, w, 4 * sc, m.hp / m.hpMax, "#e0364a");
-        this.label(ctx, m.def.name, cx, top - 4, m === tgt ? "#ff9a9a" : "#e8d0d0", fs - 1);
+        const w = (m.elite ? 36 : 30) * sc;
+        this.bar(ctx, cx - w / 2, top, w, 4 * sc, m.hp / m.hpMax, m.elite ? "#ffb02e" : "#e0364a");
+        this.label(ctx, (m.elite ? "★ " : "") + m.def.name, cx, top - 4, m.elite ? "#ffd75a" : m === tgt ? "#ff9a9a" : "#e8d0d0", fs - 1);
       }
     }
     for (const n of eng.npcs) {
@@ -879,6 +1233,108 @@ export class Renderer {
     return c;
   }
 
+  // Mapa-múndi (painel "N"): arrastável/zoom, com vilas, zonas de caça e pontos de viagem
+  drawWorldMap(target: HTMLCanvasElement, realNow: number, view: { x: number; y: number; k: number }, selId: string | null = null) {
+    const eng = this.eng;
+    const w = eng.world;
+    const W = target.width;
+    const H = target.height;
+    const k = view.k;
+    const g = target.getContext("2d")!;
+    g.imageSmoothingEnabled = false;
+    g.fillStyle = "#05060a";
+    g.fillRect(0, 0, W, H);
+    const sx = (tx: number) => (tx - view.x) * k + W / 2;
+    const sy = (ty: number) => (ty - view.y) * k + H / 2;
+    g.drawImage(this.mini, 0, 0, w.w, w.h, sx(0), sy(0), w.w * k, w.h * k);
+    const night = nightness(eng.dayPhase);
+    if (night > 0.05) {
+      g.fillStyle = `rgba(10,14,40,${night * 0.3})`;
+      g.fillRect(0, 0, W, H);
+    }
+    g.lineJoin = "round";
+    g.textAlign = "center";
+    const text = (t: string, x: number, y: number, c: string, px = 12, bold = true) => {
+      g.font = `${bold ? "700 " : ""}${px}px "Pixelify Sans", monospace`;
+      g.lineWidth = 3;
+      g.strokeStyle = "rgba(0,0,0,0.9)";
+      g.strokeText(t, x, y);
+      g.fillStyle = c;
+      g.fillText(t, x, y);
+    };
+    // Konohagakure
+    g.strokeStyle = "rgba(255,210,120,0.9)";
+    g.lineWidth = 2;
+    g.strokeRect(sx(URBAN.x0), sy(URBAN.y0), (URBAN.x1 - URBAN.x0) * k, (URBAN.y1 - URBAN.y0) * k);
+    // áreas
+    for (const l of w.locs) {
+      const cx = sx(l.x);
+      const cy = sy(l.y);
+      g.beginPath();
+      g.arc(cx, cy, l.r * k, 0, Math.PI * 2);
+      g.fillStyle = l.kind === "vila" ? "rgba(120,255,160,0.10)" : "rgba(255,140,90,0.06)";
+      g.fill();
+      g.setLineDash(l.kind === "vila" ? [] : [5, 5]);
+      g.strokeStyle = l.kind === "vila" ? "rgba(140,255,170,0.6)" : "rgba(255,170,120,0.35)";
+      g.lineWidth = 1.2;
+      g.stroke();
+      g.setLineDash([]);
+    }
+    // monstros
+    for (const m of eng.monsters) {
+      if (m.dying) continue;
+      g.fillStyle = m.elite ? "#ffd23a" : "#ff4a4a";
+      const r = m.elite ? 3 : 1.8;
+      g.fillRect(sx(m.x) - r, sy(m.y) - r, r * 2, r * 2);
+    }
+    // pontos de viagem e nomes
+    for (const d of eng.travelDests) {
+      const x = sx(d.x);
+      const y = sy(d.y);
+      if (x < -60 || y < -30 || x > W + 60 || y > H + 30) continue;
+      const sel = d.id === selId;
+      if (d.kind === "vila") {
+        const r = d.major ? 8 : 6;
+        g.beginPath();
+        g.arc(x, y, r + (sel ? 3 : 0), 0, Math.PI * 2);
+        g.fillStyle = "#ffd23a";
+        g.fill();
+        g.lineWidth = 2;
+        g.strokeStyle = "#1a1000";
+        g.stroke();
+        text(d.id === "plaza" ? "Konohagakure" : d.label, x, y - r - 6, d.major ? "#ffe9a0" : "#d8f0d0", d.major ? 14 : 12);
+      } else {
+        g.save();
+        g.translate(x, y);
+        g.rotate(Math.PI / 4);
+        const r = sel ? 6 : 4.5;
+        g.fillStyle = "#7be0ff";
+        g.strokeStyle = "#04121a";
+        g.lineWidth = 1.5;
+        g.fillRect(-r, -r, r * 2, r * 2);
+        g.strokeRect(-r, -r, r * 2, r * 2);
+        g.restore();
+        if (k >= 1 || sel) text(d.label, x, y - 10, "#cfeaff", 11, false);
+        if ((k >= 1.6 || sel) && d.lv) text(`Nv ${d.lv[0]}-${d.lv[1]}`, x, y + 17, "#ffd8a0", 10, false);
+      }
+      if (sel) {
+        g.beginPath();
+        g.arc(x, y, 15 + Math.sin(realNow / 200) * 2, 0, Math.PI * 2);
+        g.strokeStyle = "#ffffff";
+        g.lineWidth = 2;
+        g.stroke();
+      }
+    }
+    // jogador
+    const pp = eng.renderPos(eng.p);
+    const blink = Math.floor(realNow / 350) % 2 === 0;
+    g.fillStyle = "#000";
+    g.fillRect(sx(pp.x) - 6, sy(pp.y) - 6, 12, 12);
+    g.fillStyle = blink ? "#ffffff" : "#ff5a3a";
+    g.fillRect(sx(pp.x) - 4.5, sy(pp.y) - 4.5, 9, 9);
+    text("Você", sx(pp.x), sy(pp.y) - 11, "#ffffff", 11);
+  }
+
   drawMinimap(target: HTMLCanvasElement, radius: number, realNow: number) {
     const g = target.getContext("2d")!;
     g.imageSmoothingEnabled = false;
@@ -907,7 +1363,7 @@ export class Renderer {
       g.fillRect(x - r, y - r, r * 2, r * 2);
     };
     for (const n of eng.npcs) dot(n.x, n.y, "#ffd23a", 2);
-    for (const m of eng.monsters) if (!m.dying) dot(m.x, m.y, "#ff4a4a", 1.5);
+    for (const m of eng.monsters) if (!m.dying) dot(m.x, m.y, m.elite ? "#ffd23a" : "#ff4a4a", m.elite ? 2.5 : 1.5);
     const blink = Math.floor(realNow / 350) % 2 === 0;
     dot(pp.x, pp.y, blink ? "#ffffff" : "#7be0ff", 2.5);
   }

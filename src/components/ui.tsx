@@ -1,12 +1,17 @@
-"use client";
+import { itemIconUrl } from "@/lib/game/itemIcons";
+import { ElementIcon } from "./icons";
 import type { ReactNode } from "react";
 import {
   ELEMENT_COLOR,
-  ELEMENT_KANJI,
+  RANK_COLOR,
+  RANK_LABEL,
   RARITY_COLOR,
+  fusionElements,
+  rankIndex,
   villageById,
   type Element,
   type Fusion,
+  type Rank,
   type Rarity,
   type VillageId,
 } from "@/lib/game/constants";
@@ -58,38 +63,44 @@ export function ElementGlyph({ el, size = 36, dim = false }: { el: Element; size
   const c = ELEMENT_COLOR[el];
   return (
     <span
-      className="glyph"
+      className={`glyph${dim ? " dim" : ""}`}
       style={{
         width: size,
         height: size,
-        fontSize: size * 0.58,
-        color: dim ? "#5a5f70" : "#fff",
-        background: dim ? "#1a1d28" : `radial-gradient(circle at 35% 30%, ${c}, #151822 130%)`,
+        background: dim ? "#1a1d28" : `radial-gradient(circle at 35% 28%, ${c}aa, #151822 78%)`,
         borderColor: dim ? "#2a2f40" : c,
-        boxShadow: dim ? "none" : `0 0 ${size / 3}px ${c}66`,
+        boxShadow: dim ? "none" : `0 0 ${size / 3}px ${c}77, inset 0 0 ${size / 4}px #000a`,
       }}
     >
-      {ELEMENT_KANJI[el]}
+      <span style={{ display: "grid", filter: dim ? "grayscale(1) brightness(0.45)" : "drop-shadow(0 1px 1px #000a)" }}>
+        <ElementIcon el={el} size={Math.round(size * 0.68)} />
+      </span>
     </span>
   );
 }
 
 export function FusionGlyph({ f, size = 36, dim = false }: { f: Fusion; size?: number; dim?: boolean }) {
+  const els = fusionElements(f);
+  const mini = Math.round(size * (els.length === 3 ? 0.36 : 0.42));
+  const spots: [number, number][] = els.length === 3 ? [[50, 30], [29, 68], [71, 68]] : [[33, 56], [67, 46]];
   return (
     <span
-      className="glyph fusion"
+      className={`glyph fusion${dim ? " dim" : ""}${f.tier === 3 ? " tier3" : ""}`}
       style={{
         width: size,
         height: size,
-        fontSize: size * 0.34,
-        color: dim ? "#5a5f70" : "#fff",
-        background: dim ? "#1a1d28" : `conic-gradient(from 30deg, ${f.color}, ${f.color2}, ${f.color})`,
+        background: dim ? "#1a1d28" : `conic-gradient(from 30deg, ${f.color}, ${f.color2}, ${f.color}, ${f.color2}, ${f.color})`,
         borderColor: dim ? "#2a2f40" : f.color,
-        boxShadow: dim ? "none" : `0 0 ${size / 3}px ${f.color2}88`,
+        boxShadow: dim ? "none" : `0 0 ${size / 3}px ${f.color2}aa`,
       }}
     >
-      <b>{ELEMENT_KANJI[f.a]}</b>
-      <b>{ELEMENT_KANJI[f.b]}</b>
+      <span className="fusion-in" style={{ width: size - 8, height: size - 8, filter: dim ? "grayscale(1) brightness(0.5)" : undefined }}>
+        {els.map((e, i) => (
+          <span key={e} style={{ position: "absolute", left: `${spots[i][0]}%`, top: `${spots[i][1]}%`, transform: "translate(-50%,-50%)", display: "grid" }}>
+            <ElementIcon el={e} size={mini} />
+          </span>
+        ))}
+      </span>
     </span>
   );
 }
@@ -143,8 +154,7 @@ export function ItemIcon({ itemId, rarity, count, size = 44, selected, onClick, 
       onClick={onClick}
       title={title}
     >
-      {/* eslint-disable-next-line @next/next/no-img-element */}
-      <img src={`/items/${itemId}.gif`} alt="" width={size} height={size} style={{ imageRendering: "pixelated", objectFit: "contain" }} draggable={false} />
+      <img src={itemIconUrl(itemId, rarity)} alt="" width={size} height={size} style={{ imageRendering: "pixelated", objectFit: "contain" }} draggable={false} />
       {count !== undefined && count > 1 && <span className="item-count">{count}</span>}
     </button>
   );
@@ -183,4 +193,32 @@ export function PanelFrame({ title, onClose, children, width = 560, className = 
 
 export function Kbd({ children }: { children: ReactNode }) {
   return <kbd className="kbd">{children}</kbd>;
+}
+
+const RANK_CLOTH: Record<Rank, string> = { aluno: "#c9d1d9", genin: "#2a4a9a", chunin: "#3f7a4a", jounin: "#c4382a" };
+export function RankEmblem({ rank, size = 72 }: { rank: Rank; size?: number }) {
+  const c = RANK_COLOR[rank];
+  const stars = rankIndex(rank);
+  return (
+    <svg width={size} height={size} viewBox="0 0 72 72" className="rank-art" style={{ borderColor: c, padding: 0 }} role="img" aria-label={RANK_LABEL[rank]}>
+      <defs>
+        <radialGradient id={`rk-${rank}`} cx="50%" cy="40%" r="70%">
+          <stop offset="0" stopColor={c} stopOpacity="0.35" />
+          <stop offset="1" stopColor="#0b0d14" stopOpacity="1" />
+        </radialGradient>
+      </defs>
+      <rect width="72" height="72" fill={`url(#rk-${rank})`} />
+      <path d="M36 6 L61 17 V38 C61 52 49 62 36 67 C23 62 11 52 11 38 V17 Z" fill="#10131c" stroke={c} strokeWidth="2.5" />
+      <path d="M36 11 L56 20 V38 C56 49 47 57 36 62 C25 57 16 49 16 38 V20 Z" fill="none" stroke={c} strokeOpacity="0.4" strokeWidth="1" />
+      <g transform="translate(36 34)">
+        <rect x="-19" y="-6" width="38" height="12" rx="2" fill={RANK_CLOTH[rank]} stroke="#05060a" strokeWidth="1.2" />
+        <rect x="-11" y="-9" width="22" height="18" rx="2" fill="#cfd6e4" stroke="#05060a" strokeWidth="1.4" />
+        <path d="M0 -5.5 C4.6 -3 4.6 3.4 0 5.6 C-4.6 3.4 -4.6 -3 0 -5.5Z" fill="none" stroke="#05060a" strokeWidth="1.2" />
+        <path d="M0 5.6 V-1 M0 -1 c1.8 0 1.8 1.8 0 1.8" fill="none" stroke="#05060a" strokeWidth="1.1" strokeLinecap="round" />
+      </g>
+      {Array.from({ length: stars }, (_, i) => (
+        <path key={i} transform={`translate(${36 + (i - (stars - 1) / 2) * 11} 55)`} d="M0 -4 L1.2 -1.2 L4 -1 L1.9 0.9 L2.5 3.7 L0 2.2 L-2.5 3.7 L-1.9 0.9 L-4 -1 L-1.2 -1.2 Z" fill={c} />
+      ))}
+    </svg>
+  );
 }

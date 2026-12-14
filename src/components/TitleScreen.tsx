@@ -1,8 +1,8 @@
-"use client";
 import { useEffect, useState } from "react";
 import { RANK_COLOR, RANK_LABEL, villageById } from "@/lib/game/constants";
-import { deleteCharacter, fmtTime, listCharacters, loadRanking, type CharSummary, type RankingRow } from "@/lib/client";
+import { deleteCharacter, fmtTime, importCharacter, listCharacters, loadRanking, type CharSummary, type RankingRow } from "@/lib/client";
 import { Crest, Kbd } from "./ui";
+import { ElementIcon, Icon } from "./icons";
 
 export default function TitleScreen({ onPlay, onCreate }: { onPlay: (c: CharSummary) => void; onCreate: () => void }) {
   const [chars, setChars] = useState<CharSummary[] | null>(null);
@@ -31,6 +31,17 @@ export default function TitleScreen({ onPlay, onCreate }: { onPlay: (c: CharSumm
     };
   }, [tab]);
 
+  async function onImport(file: File | undefined) {
+    if (!file) return;
+    try {
+      await importCharacter(await file.text());
+      setChars(await listCharacters());
+      setErr("");
+    } catch (e) {
+      setErr(e instanceof Error ? e.message : "Falha ao importar o backup.");
+    }
+  }
+
   async function remove(c: CharSummary) {
     if (!window.confirm(`Apagar ${c.name} para sempre?`)) return;
     await deleteCharacter(c.id);
@@ -49,11 +60,12 @@ export default function TitleScreen({ onPlay, onCreate }: { onPlay: (c: CharSumm
 
       <section className="title-card">
         <div className="logo">
-          <span className="logo-kanji">火の意志</span>
+          <span className="logo-kanji"><ElementIcon el="fogo" size={20} /> Vontade do Fogo <ElementIcon el="fogo" size={20} /></span>
           <h1>
-            NARU<span>TIBIA</span>
+            <small>NEW WORLD</small>
+            NIN<span>JA</span>
           </h1>
-          <p>Vontade do Fogo · versão web</p>
+          <p>Narutibia · RPG ninja no navegador</p>
         </div>
 
         <nav className="title-tabs">
@@ -86,8 +98,14 @@ export default function TitleScreen({ onPlay, onCreate }: { onPlay: (c: CharSumm
             )}
             {chars && chars.length === 0 && !err && <p className="muted">Nenhum shinobi ainda. Crie o seu e entre em Konoha.</p>}
             <button className="btn btn-big" onClick={onCreate}>
-              <span className="kj">門</span> Novo shinobi
+              <Icon name="gate" size={22} /> Novo shinobi
             </button>
+            <div className="btn-row">
+              <label className="btn btn-ghost import-btn">
+                ⬆ Importar backup
+                <input type="file" accept=".json,application/json" hidden onChange={(e) => { void onImport(e.target.files?.[0]); e.target.value = ""; }} />
+              </label>
+            </div>
           </div>
         )}
 
@@ -125,12 +143,13 @@ export default function TitleScreen({ onPlay, onCreate }: { onPlay: (c: CharSumm
             <div><Kbd>1</Kbd>–<Kbd>7</Kbd> — jutsus (<Kbd>F1</Kbd>/<Kbd>F2</Kbd> fusões)</div>
             <div><Kbd>E</Kbd> — falar com NPC · <Kbd>H</Kbd> — caça automática</div>
             <div><Kbd>I</Kbd> mochila · <Kbd>T</Kbd> árvore shuriken · <Kbd>C</Kbd> personagem · <Kbd>B</Kbd> viagem</div>
-            <div><Kbd>M</Kbd> som · <Kbd>+</Kbd>/<Kbd>-</Kbd> zoom · seu progresso é salvo automaticamente</div>
+            <div><Kbd>Shift</Kbd> — Shunshin · <Kbd>8</Kbd> dojutsu · <Kbd>N</Kbd> mapa · <Kbd>J</Kbd> diário · <Kbd>O</Kbd> configurações</div>
+            <div><Kbd>M</Kbd> som · <Kbd>+</Kbd>/<Kbd>-</Kbd> zoom · seu progresso é salvo automaticamente · no celular use o joystick</div>
           </div>
         )}
       </section>
 
-      <footer className="title-foot">Narutibia Web · alpha jogável · pixel art procedural · mapa real de Konoha</footer>
+      <footer className="title-foot">New World Ninja · pixel art procedural · mundo gerado · progresso salvo no navegador</footer>
     </main>
   );
 }

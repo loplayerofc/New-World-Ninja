@@ -1,35 +1,30 @@
-"use client";
 import { useEffect, useRef, useState } from "react";
 import {
-  ELEMENTS,
-  ELEMENT_COLOR,
-  ELEMENT_JUTSU,
+
   ELEMENT_LABEL,
   EQUIP_SLOTS,
-  FUSIONS,
   GROUP_LABEL,
-  MASTERY_MAX,
   RANK_COLOR,
   RANK_LABEL,
   RARITY_COLOR,
   RARITY_LABEL,
-  RESPEC_COST,
   SHOP_STOCK,
-  STAGE_LABEL,
   consumableEffect,
   equipBonus,
-  pointsFree,
-  pointsTotal,
   villageById,
   xpToNext,
   type EquipSlot,
   type NpcDef,
+  DOJUTSUS,
+  rankIndex,
+  MONSTERS,
 } from "@/lib/game/constants";
 import type { GameEngine } from "@/lib/game/engine";
 import { drawPortrait } from "@/lib/game/art";
 import type { SpriteBank } from "@/lib/game/sprites";
 import { fmtTime } from "@/lib/client";
-import { Bar, Crest, ElementGlyph, FusionGlyph, ItemIcon, Kbd, PanelFrame } from "./ui";
+import { DojutsuIcon } from "./icons";
+import { Bar, Crest, ItemIcon, Kbd, PanelFrame, RankEmblem } from "./ui";
 
 // ----------------------------------------------------------------------------- mochila
 export function InventoryPanel({ eng, onClose, shop }: { eng: GameEngine; onClose: () => void; shop: boolean }) {
@@ -118,141 +113,6 @@ export function InventoryPanel({ eng, onClose, shop }: { eng: GameEngine; onClos
   );
 }
 
-// ----------------------------------------------------------------------------- árvore shuriken
-export function TreePanel({ eng, onClose }: { eng: GameEngine; onClose: () => void }) {
-  const t = eng.save.tree;
-  const free = pointsFree(t);
-  const W = 460;
-  const H = 400;
-  const cx = W / 2;
-  const cy = H / 2 + 4;
-  const R = 150;
-  const pos = ELEMENTS.map((_, i) => {
-    const a = (-90 + i * 72) * (Math.PI / 180);
-    return { x: cx + Math.cos(a) * R, y: cy + Math.sin(a) * R };
-  });
-  const idx = (e: string) => ELEMENTS.indexOf(e as (typeof ELEMENTS)[number]);
-
-  return (
-    <PanelFrame title="Árvore Shuriken" onClose={onClose} width={780}>
-      <div className="tree-top">
-        <div className="points">
-          <b>{free}</b>
-          <span>pontos livres</span>
-          <small>
-            {t.etapas} etapas + 2×{t.sagas} sagas + 2×{t.ranks} ranks = {pointsTotal(t)}
-          </small>
-        </div>
-        <button className="btn btn-ghost" onClick={() => eng.respec()} title="Devolve todos os pontos gastos">
-          Redistribuir ({RESPEC_COST} ryo)
-        </button>
-      </div>
-
-      <div className="tree-layout">
-        <div className="tree-board" style={{ width: W, height: H }}>
-          <svg width={W} height={H} className="tree-svg">
-            <defs>
-              <radialGradient id="tg" cx="50%" cy="50%" r="50%">
-                <stop offset="0%" stopColor="#ffb04a" stopOpacity="0.35" />
-                <stop offset="100%" stopColor="#ffb04a" stopOpacity="0" />
-              </radialGradient>
-            </defs>
-            <circle cx={cx} cy={cy} r={R + 20} fill="url(#tg)" />
-            <circle cx={cx} cy={cy} r={R} fill="none" stroke="#2a3048" strokeWidth="2" strokeDasharray="4 6" />
-            {/* shuriken central */}
-            <g transform={`translate(${cx} ${cy})`} opacity="0.9">
-              <path d="M0 -46 L10 -10 L46 0 L10 10 L0 46 L-10 10 L-46 0 L-10 -10 Z" fill="#161a28" stroke="#c8d0e0" strokeWidth="2" />
-              <circle r="9" fill="#0b0d14" stroke="#c8d0e0" strokeWidth="2" />
-            </g>
-            {FUSIONS.map((f) => {
-              const a = pos[idx(f.a)];
-              const b = pos[idx(f.b)];
-              const unlocked = t.fusions.includes(f.id);
-              const can = eng.canUnlockFusion(f);
-              return (
-                <line
-                  key={f.id}
-                  x1={a.x}
-                  y1={a.y}
-                  x2={b.x}
-                  y2={b.y}
-                  stroke={unlocked ? f.color : can ? "#ffd23a" : "#2a3048"}
-                  strokeWidth={unlocked ? 3 : can ? 2 : 1.2}
-                  strokeDasharray={unlocked ? undefined : "3 5"}
-                  opacity={unlocked ? 0.95 : 0.8}
-                />
-              );
-            })}
-          </svg>
-          {ELEMENTS.map((el, i) => {
-            const m = t.mastery[el];
-            return (
-              <div key={el} className="tree-node" style={{ left: pos[i].x - 50, top: pos[i].y - 42 }}>
-                <button className="node-btn" onClick={() => eng.upgradeMastery(el)} disabled={free < 1 || m >= MASTERY_MAX} title={ELEMENT_JUTSU[el].desc}>
-                  <ElementGlyph el={el} size={56} dim={m < 1} />
-                </button>
-                <b style={{ color: ELEMENT_COLOR[el] }}>{ELEMENT_LABEL[el]}</b>
-                <div className="pips">
-                  {Array.from({ length: MASTERY_MAX }, (_, k) => (
-                    <i key={k} className={k < m ? "on" : ""} style={k < m ? { background: ELEMENT_COLOR[el] } : undefined} />
-                  ))}
-                </div>
-                <small>{STAGE_LABEL[m]}</small>
-                {m >= 1 && (
-                  <div className="bind">
-                    {[0, 1].map((slot) => (
-                      <button key={slot} className={eng.save.hotbar[slot] === el ? "on" : ""} onClick={() => eng.setHotbarElement(slot as 0 | 1, el)} title={`Atalho ${slot + 2}`}>
-                        {slot + 2}
-                      </button>
-                    ))}
-                  </div>
-                )}
-              </div>
-            );
-          })}
-        </div>
-
-        <div className="fusion-list">
-          <h4>Fusões</h4>
-          <p className="hint">Dois elementos em <b>Mestre</b> liberam a fusão (1 ponto). Equipe até 2 ativas (F1/F2) e 1 passiva (+10% de ataque).</p>
-          <div className="fusion-scroll">
-            {FUSIONS.map((f) => {
-              const unlocked = t.fusions.includes(f.id);
-              const can = eng.canUnlockFusion(f);
-              const act = t.equipped.ativa.includes(f.id);
-              const pas = t.equipped.passiva.includes(f.id);
-              return (
-                <div key={f.id} className={`fusion-card${unlocked ? " on" : ""}`}>
-                  <FusionGlyph f={f} size={42} dim={!unlocked} />
-                  <div className="fusion-info">
-                    <strong>{f.name}</strong>
-                    <small>{f.jutsu}</small>
-                    <small className="muted">{ELEMENT_LABEL[f.a]} + {ELEMENT_LABEL[f.b]}</small>
-                  </div>
-                  {!unlocked ? (
-                    <button className="btn" disabled={!can} onClick={() => eng.unlockFusion(f)}>
-                      {can ? "Liberar" : "Bloqueada"}
-                    </button>
-                  ) : (
-                    <div className="btn-col">
-                      <button className={`btn${act ? " btn-fire" : ""}`} onClick={() => (act ? eng.unequipFusion(f.id) : eng.equipFusion(f.id, "ativa"))}>
-                        {act ? `Ativa F${t.equipped.ativa.indexOf(f.id) + 1}` : "Ativa"}
-                      </button>
-                      <button className={`btn${pas ? " btn-fire" : ""}`} onClick={() => (pas ? eng.unequipFusion(f.id) : eng.equipFusion(f.id, "passiva"))}>
-                        {pas ? "Passiva ✓" : "Passiva"}
-                      </button>
-                    </div>
-                  )}
-                </div>
-              );
-            })}
-          </div>
-        </div>
-      </div>
-    </PanelFrame>
-  );
-}
-
 // ----------------------------------------------------------------------------- personagem
 export function CharacterPanel({ eng, sprites, onClose }: { eng: GameEngine; sprites: SpriteBank; onClose: () => void }) {
   const s = eng.save;
@@ -269,8 +129,7 @@ export function CharacterPanel({ eng, sprites, onClose }: { eng: GameEngine; spr
           <div className="portrait-frame" style={{ borderColor: RANK_COLOR[s.rank] }}>
             <canvas ref={cv} width={160} height={150} className="pixel" />
           </div>
-          {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img className="rank-art" src={`/ui/rank-${s.rank}.png`} alt={RANK_LABEL[s.rank]} style={{ borderColor: RANK_COLOR[s.rank] }} />
+          <RankEmblem rank={s.rank} size={72} />
         </div>
         <div className="char-stats">
           <h3>{s.name}</h3>
@@ -285,6 +144,12 @@ export function CharacterPanel({ eng, sprites, onClose }: { eng: GameEngine; spr
               <tr><td>Vida máx.</td><td>{eng.stats.hpMax}</td></tr>
               <tr><td>Chakra máx.</td><td>{eng.stats.chakraMax}</td></tr>
               <tr><td>Elementos</td><td>{s.elements.map((e) => ELEMENT_LABEL[e]).join(" + ")}</td></tr>
+              <tr>
+                <td>Linhagem</td>
+                <td>
+                  <span className="dj-row"><DojutsuIcon id={s.dojutsu ?? "nenhum"} stage={rankIndex(s.rank)} size={20} /> {DOJUTSUS[s.dojutsu ?? "nenhum"].stages[rankIndex(s.rank)]}</span>
+                </td>
+              </tr>
               <tr><td>Abates</td><td>{s.kills}</td></tr>
               <tr><td>Etapas / Sagas / Ranks</td><td>{s.tree.etapas} / {s.tree.sagas} / {s.tree.ranks}</td></tr>
               <tr><td>Tempo de jogo</td><td>{fmtTime(s.playSeconds)}</td></tr>
@@ -349,15 +214,39 @@ export function ShopPanel({ eng, onClose }: { eng: GameEngine; onClose: () => vo
 // ----------------------------------------------------------------------------- viagem
 export function TravelPanel({ eng, onClose }: { eng: GameEngine; onClose: () => void }) {
   const cd = Math.max(0, Math.ceil((eng.travelCdUntil - eng.now) / 1000));
+  const lvl = eng.save.level;
+  const groups = Array.from(new Set(eng.travelDests.map((d) => d.group)));
+  const rec = (lv?: [number, number]) => {
+    if (!lv) return null;
+    if (lvl < lv[0] - 4) return { t: "perigoso", c: "#ff7a7a" };
+    if (lvl > lv[1] + 8) return { t: "fácil", c: "#8d93aa" };
+    if (lvl >= lv[0] - 2) return { t: "recomendado", c: "#7be08a" };
+    return { t: "desafiador", c: "#ffb04a" };
+  };
   return (
-    <PanelFrame title="Viagem rápida (Shunshin)" onClose={onClose} width={520}>
-      <p className="hint">O mundo é enorme. Use o Shunshin para chegar às zonas de caça. Não funciona em combate.</p>
-      <div className="travel-list">
-        {eng.travelDests.map((d) => (
-          <button key={d.id} className="travel-btn" onClick={() => { if (eng.travel(d.id)) onClose(); }}>
-            <strong>{d.label}</strong>
-            <small>{d.hint}</small>
-          </button>
+    <PanelFrame title="Viagem rápida (Shunshin)" onClose={onClose} width={620}>
+      <p className="hint">Vilas são zonas seguras. Zonas de caça mostram o nível sugerido. Não funciona em combate. Também dá para viajar pelo mapa (N).</p>
+      <div className="travel-scroll">
+        {groups.map((g) => (
+          <div key={g} className="travel-group">
+            <h4>{g}</h4>
+            <div className="travel-list">
+              {eng.travelDests.filter((d) => d.group === g).map((d) => {
+                const r = rec(d.lv);
+                return (
+                  <button key={d.id} className="travel-btn" onClick={() => { if (eng.travel(d.id)) onClose(); }}>
+                    <span className="tb-head">
+                      {d.kind === "vila" && d.crest && <Crest village={d.crest} size={18} />}
+                      <strong>{d.label}</strong>
+                      {d.lv && <em className="tb-lv">Nv {d.lv[0]}-{d.lv[1]}</em>}
+                      {r && <em className="tb-rec" style={{ color: r.c, borderColor: r.c }}>{r.t}</em>}
+                    </span>
+                    <small>{d.hint}{d.mobs ? ` · ${[...new Set(d.mobs)].map((m) => MONSTERS[m].plural).join(", ")}` : ""}</small>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
         ))}
       </div>
       {cd > 0 && <p className="muted">Recarga: {cd}s</p>}
@@ -374,6 +263,11 @@ export function HelpPanel({ onClose }: { onClose: () => void }) {
         <li>Clique num inimigo ou <Kbd>Tab</Kbd> — mirar. Com alvo, você lança kunais sozinho.</li>
         <li><Kbd>1</Kbd> kunai · <Kbd>2</Kbd>/<Kbd>3</Kbd> jutsus elementais · <Kbd>4</Kbd>/<Kbd>5</Kbd> (<Kbd>F1</Kbd>/<Kbd>F2</Kbd>) fusões · <Kbd>6</Kbd> Kawarimi · <Kbd>7</Kbd> poção</li>
         <li><Kbd>H</Kbd> — caça automática (mata os alvos da missão e usa jutsus)</li>
+        <li><Kbd>Shift</Kbd> / <Kbd>Q</Kbd> — <b>Shunshin</b>: avanço relâmpago de 4 tiles com esquiva (12 chakra, recarga 3 s)</li>
+        <li><b>Combo</b>: abates em sequência (janela de 9 s) dão até +50% de XP. <b className="yellow">★ Elite</b> (aura dourada) tem 2,6× vida, mas solta loot raro garantido e 3× recompensas.</li>
+        <li><Kbd>N</Kbd> — mapa do mundo · <Kbd>O</Kbd> — configurações (volume, backup, controles touch)</li>
+        <li><Kbd>J</Kbd> — <b>Diário</b>: objetivo atual, capítulos da história e <b>rever o tutorial</b>. Cada saga concluída revela um capítulo.</li>
+        <li><Kbd>8</Kbd> / <Kbd>V</Kbd> — habilidade do seu <b>dojutsu</b> (Sharingan, Byakugan, Rinnegan, Tenseigan, Jōgan) ou Foco Shinobi.</li>
         <li><Kbd>E</Kbd> — conversar com NPCs. O <b>!</b> amarelo indica quem você precisa visitar.</li>
         <li><Kbd>I</Kbd> mochila · <Kbd>T</Kbd> árvore shuriken · <Kbd>C</Kbd> shinobi · <Kbd>B</Kbd> viagem rápida · <Kbd>M</Kbd> som · <Kbd>+</Kbd>/<Kbd>-</Kbd> zoom</li>
         <li>Missões: 5 etapas = 1 saga; 3 sagas = 1 rank. Cada etapa dá +1 ponto shuriken, cada saga +2, cada rank +2.</li>

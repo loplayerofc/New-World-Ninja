@@ -1,8 +1,15 @@
-"use client";
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
+  ELEMENT_COLOR,
   ELEMENT_JUTSU,
+  fusionCost,
   ELEMENT_LABEL,
+  DOJUTSU_NPC_LINES,
+  STORY_PROLOGUE,
+  STORY_PROLOGUE_DOJUTSU,
+  STORY_PROLOGUE_END,
+  chapterFor,
+  MONSTERS,
   NPCS,
   RANK_COLOR,
   RANK_LABEL,
@@ -22,10 +29,15 @@ import { SpriteBank } from "@/lib/game/sprites";
 import { Renderer, nightness } from "@/lib/game/renderer";
 import { gameAudio } from "@/lib/game/audio";
 import { saveCharacter } from "@/lib/client";
+import dropTable from "@/data/drop-table.json";
 import { Bar, Crest, ElementGlyph, FusionGlyph, KawarimiIcon, KunaiIcon, PotionIcon } from "./ui";
-import { CharacterPanel, DialogBox, HelpPanel, InventoryPanel, ShopPanel, TravelPanel, TreePanel } from "./Panels";
+import { BotPanel, SettingsPanel, TouchControls, WorldMapPanel } from "./Extras";
+import { DojutsuIcon, ElementIcon, Icon } from "./icons";
+import { JournalPanel, StoryModal, TUTORIAL_HL, Tutorial, chapterToStory, type StoryData } from "./Story";
+import { CharacterPanel, DialogBox, HelpPanel, InventoryPanel, ShopPanel, TravelPanel } from "./Panels";
+import { TreePanel } from "./SkillTree";
 
-type PanelId = "inv" | "tree" | "char" | "shop" | "travel" | "help" | null;
+type PanelId = "inv" | "tree" | "char" | "shop" | "travel" | "help" | "map" | "settings" | "journal" | "bot" | null;
 interface LogLine { id: number; text: string; kind: LogKind }
 interface Toast { id: number; title: string; sub?: string; kind: string }
 
@@ -51,6 +63,11 @@ export default function GameScreen({ charId, save, onExit }: { charId: string; s
   const [logs, setLogs] = useState<LogLine[]>([]);
   const [toasts, setToasts] = useState<Toast[]>([]);
   const [muted, setMuted] = useState(false);
+  const [menuOpen, setMenuOpen] = useState(false);
+  const [story, setStory] = useState<StoryData | null>(null);
+  const [tutStep, setTutStep] = useState<number | null>(null);
+  const modalRef = useRef(false);
+  const [touch, setTouch] = useState(() => typeof window !== "undefined" && !!window.matchMedia?.("(pointer: coarse)").matches);
   const [saveState, setSaveState] = useState<"ok" | "saving" | "err">("ok");
   const idRef = useRef(1);
 
@@ -62,6 +79,40 @@ export default function GameScreen({ charId, save, onExit }: { charId: string; s
     dialogRef.current = d;
     setDialogState(d);
   }, []);
+
+  const showStory = useCallback((d: StoryData) => {
+    modalRef.current = true;
+    setStory(d);
+  }, []);
+  const openPrologue = useCallback(
+    (first: boolean) => {
+      const e = engRef.current;
+      if (!e) return;
+      showStory({
+        title: "Prólogo — O Novo Mundo Ninja",
+        subtitle: `${e.dj.name} • ${e.save.name}`,
+        paragraphs: [...STORY_PROLOGUE, STORY_PROLOGUE_DOJUTSU[e.save.dojutsu ?? "nenhum"], STORY_PROLOGUE_END],
+        onClose: () => {
+          if (!first) return;
+          e.save.prologueSeen = true;
+          if (!e.save.tutorialDone) setTutStep(0);
+        },
+      });
+    },
+    [showStory],
+  );
+  const closeStory = () => {
+    const d = story;
+    modalRef.current = false;
+    setStory(null);
+    d?.onClose?.();
+  };
+  const finishTutorial = () => {
+    const e = engRef.current;
+    if (e) e.save.tutorialDone = true;
+    setTutStep(null);
+    void doSave();
+  };
 
   const doSave = useCallback(
     async (keepalive = false) => {
@@ -84,8 +135,10 @@ export default function GameScreen({ charId, save, onExit }: { charId: string; s
 
     (async () => {
       try {
-        const [world, dropsRes] = await Promise.all([World.load(), fetch("/data/drop-table.json")]);
-        const drops = (await dropsRes.json()) as DropTable;
+        // dá um respiro ao navegador para pintar a tela de carregamento antes de gerar o mundo
+        await new Promise((r) => setTimeout(r, 30));
+        const world = await World.load();
+        const drops = dropTable as unknown as DropTable;
         if (stop) return;
         const atlas = createAtlas();
         const sprites = new SpriteBank();
@@ -110,6 +163,10 @@ export default function GameScreen({ charId, save, onExit }: { charId: string; s
             setTimeout(() => setToasts((t) => t.filter((x) => x.id !== id)), 4200);
             if (e.kind === "rank" || e.kind === "level" || e.kind === "saga") void doSaveLater();
           } else if (e.t === "sfx") gameAudio.sfx(e.name);
+          else if (e.t === "story") {
+            setPanel(null);
+            showStory(chapterToStory(chapterFor(e.chapter), e.chapter));
+          }
         });
         const doSaveLater = async () => {
           setSaveState("saving");
@@ -132,7 +189,8 @@ export default function GameScreen({ charId, save, onExit }: { charId: string; s
             const def = NPCS.find((n) => n.id === id);
             if (def && !dialogRef.current) {
               setPanel(null);
-              setDialog(def);
+              const extra = DOJUTSU_NPC_LINES[eng.save.dojutsu ?? "nenhum"]?.[def.id];
+              setDialog(extra ? { ...def, lines: [...def.lines, extra] } : def);
               gameAudio.sfx("click");
             }
           }
@@ -182,6 +240,20 @@ export default function GameScreen({ charId, save, onExit }: { charId: string; s
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
+  // prólogo + tutorial na primeira entrada
+  useEffect(() => {
+    if (status !== "ready") return;
+    const e = engRef.current;
+    if (!e) return;
+    if (e.save.prologueSeen === undefined && (e.save.kills > 0 || e.save.tree.etapas > 0)) {
+      e.save.prologueSeen = true; // shinobi antigo: não repete a introdução
+      e.save.tutorialDone = true;
+    }
+    if (!e.save.prologueSeen) openPrologue(true);
+    else if (!e.save.tutorialDone) setTutStep(0);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [status]);
+
   // ------------------------------------------------------------------ teclado
   useEffect(() => {
     const down: string[] = [];
@@ -207,7 +279,7 @@ export default function GameScreen({ charId, save, onExit }: { charId: string; s
     };
     const onKey = (e: KeyboardEvent) => {
       const eng = engRef.current;
-      if (!eng || dialogRef.current) return;
+      if (!eng || dialogRef.current || modalRef.current) return;
       const target = e.target as HTMLElement | null;
       if (target && (target.tagName === "INPUT" || target.tagName === "TEXTAREA")) return;
       gameAudio.init();
@@ -219,7 +291,7 @@ export default function GameScreen({ charId, save, onExit }: { charId: string; s
         return;
       }
       if (e.repeat && k !== " ") return;
-      if (k >= "1" && k <= "7") {
+      if (k.length === 1 && k >= "1" && k <= "8") {
         eng.castSlot(Number(k) - 1);
         return;
       }
@@ -230,6 +302,12 @@ export default function GameScreen({ charId, save, onExit }: { charId: string; s
         case " ": e.preventDefault(); if (!eng.target) eng.cycleTarget(); else eng.castSlot(0); break;
         case "e": eng.interact(); break;
         case "h": eng.toggleAuto(); break;
+        case "v": eng.castSlot(7); break;
+        case "shift": case "q": e.preventDefault(); eng.dash(); break;
+        case "n": toggle("map"); break;
+        case "j": toggle("journal"); break;
+        case "k": toggle("bot"); break;
+        case "o": toggle("settings"); break;
         case "i": toggle("inv"); break;
         case "t": toggle("tree"); break;
         case "c": toggle("char"); break;
@@ -324,24 +402,35 @@ export default function GameScreen({ charId, save, onExit }: { charId: string; s
     let cost = 0;
     let locked = false;
     let key = String(i + 1);
-    if (i === 0) { icon = <KunaiIcon size={34} />; name = "Kunai"; }
+    let color = "#8a93a6";
+    let active = false;
+    if (i === 0) { icon = <KunaiIcon size={28} />; name = "Kunai"; color = "#c8d0e0"; }
     else if (i === 1 || i === 2) {
       const el = s.hotbar[i - 1];
       locked = s.tree.mastery[el] < 1;
-      icon = <ElementGlyph el={el} size={36} dim={locked} />;
+      icon = <ElementGlyph el={el} size={30} dim={locked} />;
       name = ELEMENT_JUTSU[el].name;
       cost = 14;
+      color = ELEMENT_COLOR[el];
     } else if (i === 3 || i === 4) {
       const f = fusionById(s.tree.equipped.ativa[i - 3]);
       key = `${i + 1}`;
-      if (f) { icon = <FusionGlyph f={f} size={36} />; name = `${f.name}: ${f.jutsu}`; cost = 36; }
+      if (f) { icon = <FusionGlyph f={f} size={30} />; name = `${f.name}: ${f.jutsu}`; cost = fusionCost(f); color = f.color2; }
       else { icon = <span className="slot-empty">F{i - 2}</span>; name = "Sem fusão equipada (T)"; locked = true; }
-    } else if (i === 5) { icon = <KawarimiIcon size={34} />; name = "Kawarimi no Jutsu"; cost = 10; }
-    else {
+    } else if (i === 5) { icon = <KawarimiIcon size={28} />; name = "Kawarimi no Jutsu"; cost = 10; color = "#d8a870"; }
+    else if (i === 7) {
+      const d = eng.dj;
+      icon = <DojutsuIcon id={d.id} stage={eng.djStage} size={30} active={eng.djActive} />;
+      name = `${d.stages[eng.djStage]} — ${d.active.name}`;
+      cost = d.active.cost;
+      color = d.color;
+      active = eng.djActive;
+    } else {
       const n = s.inventory.reduce((a, it) => (it && eng.itemInfo(it.itemId)?.group === "consumivel" ? a + it.count : a), 0);
-      icon = <PotionIcon size={34} />;
+      icon = <PotionIcon size={28} />;
       name = `Poção rápida (${n})`;
       locked = n === 0;
+      color = "#e0364a";
     }
     const rem = eng.cdRemaining(i);
     const frac = rem > 0 ? rem / eng.cdMax[i] : 0;
@@ -349,26 +438,28 @@ export default function GameScreen({ charId, save, onExit }: { charId: string; s
     return (
       <button
         key={i}
-        className={`slot${locked ? " locked" : ""}${noChakra ? " nochakra" : ""}`}
+        className={`slot${locked ? " locked" : ""}${noChakra ? " nochakra" : ""}${active ? " active" : ""}${rem > 0 ? " oncd" : ""}`}
+        style={{ ["--slot-c" as string]: color }}
         onClick={() => eng.castSlot(i)}
         title={`${name}${cost ? ` — ${cost} chakra` : ""}`}
       >
         <span className="slot-icon">{icon}</span>
         <span className="slot-key">{key}</span>
         {cost > 0 && <span className="slot-cost">{cost}</span>}
-        {frac > 0 && <span className="slot-cd" style={{ height: `${frac * 100}%` }} />}
+        {frac > 0 && <span className="slot-cd" style={{ height: "100%", background: `conic-gradient(rgba(4,6,12,0.78) ${frac * 360}deg, transparent 0)` }} />}
         {rem > 0 && <span className="slot-cd-t">{(rem / 1000).toFixed(rem > 9950 ? 0 : 1)}</span>}
+        {active && <span className="slot-dur">{Math.ceil(eng.djRemaining / 1000)}s</span>}
       </button>
     );
   };
 
   return (
-    <div className="game-root" ref={wrapRef} onWheel={onWheel}>
+    <div className={`game-root${touch ? " touch" : ""}`} ref={wrapRef} onWheel={onWheel} data-tut={tutStep !== null ? TUTORIAL_HL[tutStep] ?? undefined : undefined}>
       <canvas ref={canvasRef} className="game-canvas" onPointerDown={onCanvasDown} onContextMenu={(e) => e.preventDefault()} />
 
       {status === "loading" && (
         <div className="loading-root cover">
-          <div className="loading-leaf">火</div>
+          <div className="loading-leaf"><ElementIcon el="fogo" size={72} /></div>
           <p>Montando Konoha…</p>
         </div>
       )}
@@ -377,13 +468,14 @@ export default function GameScreen({ charId, save, onExit }: { charId: string; s
         <>
           {/* ------------------------------------------------ jogador */}
           <div className="hud hud-player">
-            <div className="portrait" style={{ borderColor: RANK_COLOR[s.rank] }}>
+            <div className="portrait" style={{ borderColor: RANK_COLOR[s.rank], color: RANK_COLOR[s.rank] }}>
               <canvas ref={portraitRef} width={104} height={96} className="pixel" />
               <span className="lvl">{s.level}</span>
             </div>
             <div className="hud-player-info">
               <div className="name-line">
                 <Crest village={s.look.village} size={20} />
+                {s.dojutsu && s.dojutsu !== "nenhum" && <DojutsuIcon id={s.dojutsu} stage={eng.djStage} size={20} active={eng.djActive} />}
                 <b>{s.name}</b>
                 <em style={{ color: RANK_COLOR[s.rank] }}>{RANK_LABEL[s.rank]}</em>
               </div>
@@ -394,22 +486,30 @@ export default function GameScreen({ charId, save, onExit }: { charId: string; s
             <div className="ryo">¥ {s.ryo.toLocaleString("pt-BR")}</div>
           </div>
 
+          {eng.djActive && (
+            <div className="hud hud-dj" style={{ ["--c" as string]: eng.dj.color }}>
+              <DojutsuIcon id={eng.dj.id} stage={eng.djStage} size={26} active />
+              <b>{eng.dj.stages[eng.djStage]}</b>
+              <span>{Math.ceil(eng.djRemaining / 1000)}s</span>
+            </div>
+          )}
+
           {/* ------------------------------------------------ alvo */}
           {eng.target && !eng.target.dying && (
             <div className="hud hud-target">
-              <b>{eng.target.def.name}</b>
+              <b className={eng.target.elite ? "elite-name" : ""}>{eng.target.elite ? "★ " : ""}{eng.target.def.name}</b>
               <Bar kind="boss" value={eng.target.hp} max={eng.target.hpMax} />
             </div>
           )}
 
           {/* ------------------------------------------------ minimapa */}
           <div className="hud hud-mini">
-            <div className="mini-frame">
+            <div className="mini-frame" onClick={() => setPanel(panel === "map" ? null : "map")} title="Abrir mapa (N)" style={{ cursor: "pointer" }}>
               <canvas ref={miniRef} width={168} height={168} className="pixel" />
               <span className="mini-n">N</span>
             </div>
             <div className="mini-info">
-              <span>{eng.world.isUrban(eng.p.x, eng.p.y) ? "Konohagakure" : "Terras selvagens"}</span>
+              <span>{eng.zone || eng.world.zoneAt(eng.p.x, eng.p.y)}</span>
               <span className="coords">{eng.p.x}, {eng.p.y}</span>
               <span className="clock">{phaseNight > 0.45 ? "☾" : "☀"} {String(clock!.h).padStart(2, "0")}:{String(clock!.m).padStart(2, "0")}</span>
             </div>
@@ -428,14 +528,33 @@ export default function GameScreen({ charId, save, onExit }: { charId: string; s
             </div>
             {mission.type === "kill" ? (
               <>
-                <p>Derrote <b>{mission.need}</b>: {mission.monsters?.map((m) => ({ mouse: "Ratos", wolf: "Lobos", boxer: "Boxeadores", bandit: "Bandidos", icewolf: "Lobos de Gelo", samurai: "Samurais" }[m])).join(" ou ")}</p>
+                <p>Derrote <b>{mission.need}</b>: {mission.monsters?.map((m) => MONSTERS[m].plural).join(" ou ")}</p>
                 <Bar kind="xp" value={mission.progress} max={mission.need} label={`${mission.progress} / ${mission.need}`} />
               </>
             ) : (
               <p>Fale com <b>{NPCS.find((n) => n.id === mission.npc)?.name}</b> (tecla <kbd className="kbd">E</kbd>) — procure o <b className="yellow">!</b></p>
             )}
+            {mission.type === "kill" && (() => {
+              const z = eng.zoneForMonsters(mission.monsters ?? []);
+              return z ? (
+                <p className="quest-zone">
+                  <Icon name="gate" size={13} /> <b>{z.label}</b>
+                  {z.lv && <small> Nv {z.lv[0]}-{z.lv[1]}</small>}
+                  <button className="btn-mini" onClick={() => eng.travel(z.id)} title="Viajar para a zona desta missão">Ir</button>
+                </p>
+              ) : null;
+            })()}
             <small className="quest-foot">Etapa {mission.number}/{TUNE.MISSIONS_PER_SAGA} · {pointsFree(s.tree)} pontos shuriken</small>
           </div>
+
+          {/* ------------------------------------------------ combo */}
+          {eng.combo > 1 && (
+            <div className="hud hud-combo" key={eng.combo}>
+              <b>COMBO x{eng.combo}</b>
+              <span>+{Math.round(Math.min(0.5, (eng.combo - 1) * 0.05) * 100)}% XP</span>
+              <i style={{ width: `${Math.max(0, Math.min(100, ((eng.comboUntil - eng.now) / eng.comboWindow) * 100))}%` }} />
+            </div>
+          )}
 
           {/* ------------------------------------------------ log */}
           <div className="hud hud-log">
@@ -453,23 +572,32 @@ export default function GameScreen({ charId, save, onExit }: { charId: string; s
               <button className={`btn-mini${eng.autoHunt ? " on" : ""}`} onClick={() => eng.toggleAuto()}>
                 <b>H</b> Caça automática {eng.autoHunt ? "ligada" : ""}
               </button>
+              <button className={`btn-mini${eng.dashRemaining > 0 ? " cd" : ""}`} onClick={() => eng.dash()} title="Shunshin: avanço relâmpago (12 chakra)">
+                <b>⇧</b> Shunshin{eng.dashRemaining > 0 ? ` ${(eng.dashRemaining / 1000).toFixed(1)}s` : ""}
+              </button>
+              <button className="btn-mini" onClick={() => setPanel(panel === "bot" ? null : "bot")} title="Configurar o bot de caça"><b>K</b> Bot</button>
               <button className="btn-mini" onClick={() => eng.cycleTarget()}><b>Tab</b> Alvo</button>
               <button className="btn-mini" onClick={() => eng.interact()}><b>E</b> Falar</button>
             </div>
           </div>
 
           {/* ------------------------------------------------ menu */}
-          <div className="hud hud-menu">
-            <button className="menu-btn" onClick={() => setPanel(panel === "inv" ? null : "inv")} title="Mochila (I)">袋<small>I</small></button>
+          <div className={`hud hud-menu${menuOpen ? " open" : ""}`} onClick={() => setMenuOpen(false)}>
+            <button className="menu-btn menu-toggle" onClick={(e) => { e.stopPropagation(); setMenuOpen((o) => !o); }} title="Menu"><Icon name="menu" size={24} /></button>
+            <button className="menu-btn" onClick={() => setPanel(panel === "inv" ? null : "inv")} title="Mochila (I)"><Icon name="bag" size={22} /><small>I</small></button>
             <button className="menu-btn" onClick={() => setPanel(panel === "tree" ? null : "tree")} title="Árvore Shuriken (T)">
-              ✦<small>T</small>
+              <Icon name="shuriken" size={22} /><small>T</small>
               {pointsFree(s.tree) > 0 && <span className="badge">{pointsFree(s.tree)}</span>}
             </button>
-            <button className="menu-btn" onClick={() => setPanel(panel === "char" ? null : "char")} title="Shinobi (C)">忍<small>C</small></button>
-            <button className="menu-btn" onClick={() => setPanel(panel === "travel" ? null : "travel")} title="Viagem rápida (B)">門<small>B</small></button>
-            <button className="menu-btn" onClick={() => setPanel(panel === "help" ? null : "help")} title="Ajuda (?)">?<small>F</small></button>
-            <button className="menu-btn" onClick={() => { const m = !gameAudio.muted; gameAudio.setMuted(m); setMuted(m); gameAudio.init(); }} title="Som (M)">{muted ? "無" : "音"}<small>M</small></button>
-            <button className="menu-btn" onClick={async () => { await doSave(); onExit(); }} title="Salvar e sair">退<small>Sair</small></button>
+            <button className="menu-btn" onClick={() => setPanel(panel === "char" ? null : "char")} title="Shinobi (C)"><Icon name="ninja" size={22} /><small>C</small></button>
+            <button className="menu-btn" onClick={() => setPanel(panel === "travel" ? null : "travel")} title="Viagem rápida (B)"><Icon name="gate" size={22} /><small>B</small></button>
+            <button className="menu-btn" onClick={() => setPanel(panel === "map" ? null : "map")} title="Mapa (N)"><Icon name="map" size={22} /><small>N</small></button>
+            <button className="menu-btn" onClick={() => setPanel(panel === "journal" ? null : "journal")} title="Diário (J)"><Icon name="book" size={22} /><small>J</small></button>
+            <button className="menu-btn" onClick={() => setPanel(panel === "bot" ? null : "bot")} title="Bot de caça (K)"><Icon name="auto" size={22} /><small>K</small></button>
+            <button className="menu-btn" onClick={() => setPanel(panel === "settings" ? null : "settings")} title="Configurações (O)"><Icon name="gear" size={22} /><small>O</small></button>
+            <button className="menu-btn" onClick={() => setPanel(panel === "help" ? null : "help")} title="Ajuda (?)"><Icon name="help" size={22} /><small>F</small></button>
+            <button className="menu-btn" onClick={() => { const m = !gameAudio.muted; gameAudio.setMuted(m); setMuted(m); gameAudio.init(); }} title="Som (M)"><Icon name={muted ? "mute" : "sound"} size={22} /><small>M</small></button>
+            <button className="menu-btn" onClick={async () => { await doSave(); onExit(); }} title="Salvar e sair"><Icon name="exit" size={22} /><small>Sair</small></button>
             <span className={`save-dot ${saveState}`} title={saveState === "ok" ? "Progresso salvo" : saveState === "saving" ? "Salvando…" : "Falha ao salvar"} />
           </div>
 
@@ -492,7 +620,24 @@ export default function GameScreen({ charId, save, onExit }: { charId: string; s
               {panel === "shop" && <ShopPanel eng={eng} onClose={() => setPanel(null)} />}
               {panel === "travel" && <TravelPanel eng={eng} onClose={() => setPanel(null)} />}
               {panel === "help" && <HelpPanel onClose={() => setPanel(null)} />}
+              {panel === "bot" && <BotPanel eng={eng} onClose={() => setPanel(null)} />}
+              {panel === "journal" && (
+                <JournalPanel
+                  eng={eng}
+                  onClose={() => setPanel(null)}
+                  onTutorial={() => { setPanel(null); setTutStep(0); }}
+                  onPrologue={() => { setPanel(null); openPrologue(false); }}
+                  onChapter={(i) => { setPanel(null); showStory(chapterToStory(chapterFor(i), i)); }}
+                />
+              )}
+              {panel === "map" && rendRef.current && <WorldMapPanel eng={eng} rend={rendRef.current} onClose={() => setPanel(null)} />}
+              {panel === "settings" && rendRef.current && <SettingsPanel eng={eng} rend={rendRef.current} touch={touch} onTouch={setTouch} onClose={() => setPanel(null)} />}
             </div>
+          )}
+          {touch && !dialog && !panel && !story && !eng.p.dead && <TouchControls eng={eng} />}
+          {story && <StoryModal data={story} onClose={closeStory} />}
+          {tutStep !== null && !story && !dialog && (
+            <Tutorial eng={eng} step={tutStep} touch={touch} onStep={(n) => (n >= TUTORIAL_HL.length ? finishTutorial() : setTutStep(Math.max(0, n)))} onFinish={finishTutorial} />
           )}
           {dialog && spritesRef.current && <DialogBox npc={dialog} sprites={spritesRef.current} onClose={closeDialog} />}
 

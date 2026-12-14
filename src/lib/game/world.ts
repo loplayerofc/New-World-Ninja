@@ -1,4 +1,6 @@
 import { MONSTERS, type MonsterId } from "./constants";
+import { WORLD_B64 } from "./worldData";
+import { LOCATIONS, type Location } from "./locations";
 
 // Famílias de chão e tipos de sólido (ver scripts/build-world.mjs)
 export const FAM = { VOID: 0, GRASS: 1, DIRT: 2, STONE: 3, WATER: 4, SAND: 5, SNOW: 6, WOOD: 7, BRICK: 8, LAVA: 9 } as const;
@@ -17,6 +19,8 @@ export interface SpawnPoint {
   alive: boolean;
   respawnAt: number;
 }
+
+export interface ResolvedLoc extends Location {}
 
 export interface PathStep {
   x: number;
@@ -42,6 +46,7 @@ export class World {
   reach: Uint8Array; // 1 = alcançável a partir da praça
   plaza = { x: PLAZA.x, y: PLAZA.y };
   spawns: SpawnPoint[] = [];
+  locs: ResolvedLoc[] = [];
   lanterns: { x: number; y: number }[] = [];
 
   constructor(buf: ArrayBuffer) {
@@ -56,15 +61,54 @@ export class World {
     for (let i = 0; i < this.w * this.h; i++) this.walk[i] = (this.data[i * 2] >> 6) & 1;
     this.reach = new Uint8Array(this.w * this.h);
     this.plaza = this.nearestWalkable(PLAZA.x, PLAZA.y, 20) ?? { x: PLAZA.x, y: PLAZA.y };
+    this.resolveLocations();
     this.floodReach();
     this.buildLanterns();
     this.buildSpawns();
   }
 
-  static async load(url = "/world/world.bin"): Promise<World> {
-    const res = await fetch(url);
-    if (!res.ok) throw new Error("falha ao carregar o mapa");
-    return new World(await res.arrayBuffer());
+  // Mapa real de Konoha (z7.bin → world.bin), embutido como texto (base64+zlib) e descompactado no navegador.
+  static async load(): Promise<World> {
+    const bin = Uint8Array.from(atob(WORLD_B64), (c) => c.charCodeAt(0));
+    const stream = new Blob([bin]).stream().pipeThrough(new DecompressionStream("deflate"));
+    const buf = await new Response(stream).arrayBuffer();
+    return new World(buf);
+  }
+
+  /** Local nomeado que contém o ponto (vilas têm prioridade; depois a zona mais "central"). */
+  locationAt(x: number, y: number): ResolvedLoc | null {
+    let best: ResolvedLoc | null = null;
+    let bs = 1;
+    for (const l of this.locs) {
+      const d = Math.hypot(x - l.x, y - l.y) / l.r;
+      if (d >= 1) continue;
+      const score = l.kind === "vila" ? d - 1 : d; // vilas vencem
+      if (best === null || score < bs) {
+        best = l;
+        bs = score;
+      }
+    }
+    return best;
+  }
+
+  zoneInfo(x: number, y: number): { name: string; hint: string } {
+    if (this.isUrban(x, y)) {
+      const near = Math.max(Math.abs(x - this.plaza.x), Math.abs(y - this.plaza.y)) <= 14;
+      return near ? { name: "Praça de Konoha", hint: "Zona segura · NPCs e loja do Teuchi" } : { name: "Konohagakure", hint: "Cuidado com os ratos nos becos" };
+    }
+    const loc = this.locationAt(x, y);
+    if (loc) return { name: loc.name, hint: `${loc.hint}${loc.kind === "zona" ? ` · nível ${loc.lv[0]}-${loc.lv[1]}` : ""}` };
+    const f = this.fam(x, y);
+    if (f === FAM.SNOW) return { name: "Montanhas Geladas", hint: "Frio intenso e lobos de gelo" };
+    if (f === FAM.SAND) return { name: "Deserto", hint: "Terreno aberto e muito perigoso" };
+    const dOut = Math.max(URBAN.x0 - x, x - URBAN.x1, URBAN.y0 - y, y - URBAN.y1);
+    if (dOut < 45) return { name: "Arredores de Konoha", hint: "Ratos e lobos · saga 1" };
+    if (dOut < 110) return { name: "Estrada dos Bandidos", hint: "Boxeadores e bandidos · saga 2" };
+    return { name: "Terras Selvagens", hint: "Longe da vila. Leve poções." };
+  }
+
+  zoneAt(x: number, y: number): string {
+    return this.zoneInfo(x, y).name;
   }
 
   inBounds(x: number, y: number): boolean {
@@ -117,24 +161,36 @@ export class World {
     return null;
   }
 
+  private resolveLocations() {
+    for (const l of LOCATIONS) {
+      const c = this.nearestWalkable(l.x, l.y, 40);
+      if (c) this.locs.push({ ...l, x: c.x, y: c.y });
+    }
+  }
+
+  // alcançável = a partir da praça + de cada vila/zona (ilhas só chegam por viagem rápida)
   private floodReach() {
     const { w, h } = this;
     const q = new Int32Array(w * h);
-    let head = 0;
     let tail = 0;
-    const start = this.idx(this.plaza.x, this.plaza.y);
-    q[tail++] = start;
-    this.reach[start] = 1;
-    while (head < tail) {
-      const c = q[head++];
-      const cx = c % w;
-      const cy = (c / w) | 0;
-      const nb = [cx > 0 ? c - 1 : -1, cx < w - 1 ? c + 1 : -1, cy > 0 ? c - w : -1, cy < h - 1 ? c + w : -1];
-      for (let k = 0; k < 4; k++) {
-        const n = nb[k];
-        if (n < 0 || this.reach[n] || !this.walk[n]) continue;
-        this.reach[n] = 1;
-        q[tail++] = n;
+    const seeds = [this.plaza, ...this.locs];
+    for (const sd of seeds) {
+      const st = this.idx(sd.x, sd.y);
+      if (!this.walk[st] || this.reach[st]) continue;
+      this.reach[st] = 1;
+      let head = tail;
+      q[tail++] = st;
+      while (head < tail) {
+        const c = q[head++];
+        const cx = c % w;
+        const cy = (c / w) | 0;
+        const nb = [cx > 0 ? c - 1 : -1, cx < w - 1 ? c + 1 : -1, cy > 0 ? c - w : -1, cy < h - 1 ? c + w : -1];
+        for (let k = 0; k < 4; k++) {
+          const n = nb[k];
+          if (n < 0 || this.reach[n] || !this.walk[n]) continue;
+          this.reach[n] = 1;
+          q[tail++] = n;
+        }
       }
     }
   }
@@ -160,44 +216,64 @@ export class World {
     }
   }
 
+  // Acampamentos: grupos pequenos (3–5) separados por trechos vazios — bem menos monstros "espalhados".
   private buildSpawns() {
-    const CELL = 8;
+    const CELL = 40;
+    const FALLBACK: { name: string; mobs: [MonsterId, number][]; density: number }[] = [
+      { name: "arredores", mobs: [["wolf", 5], ["boxer", 2], ["mouse", 2]], density: 0.7 },
+      { name: "estrada", mobs: [["boxer", 4], ["bandit", 5], ["wolf", 1]], density: 0.7 },
+      { name: "selvagens", mobs: [["bandit", 3], ["rogue", 3], ["bear", 2], ["samurai", 2]], density: 0.7 },
+      { name: "gelo", mobs: [["icewolf", 7], ["samurai", 3]], density: 0.7 },
+    ];
+    const pick = (mobs: [MonsterId, number][], r: number): MonsterId => {
+      const total = mobs.reduce((a, [, wt]) => a + wt, 0);
+      let t = r * total;
+      for (const [id, wt] of mobs) {
+        t -= wt;
+        if (t <= 0) return id;
+      }
+      return mobs[0][0];
+    };
     for (let cy = 0; cy < this.h; cy += CELL) {
       for (let cx = 0; cx < this.w; cx += CELL) {
         const hx = hash2(cx, cy, 11);
-        const x = cx + (hx % CELL);
-        const y = cy + ((hx >>> 8) % CELL);
-        if (!this.isReach(x, y)) continue;
-        const dPlaza = Math.max(Math.abs(x - this.plaza.x), Math.abs(y - this.plaza.y));
-        if (dPlaza < 14) continue;
-        const r = (hash2(cx, cy, 23) % 1000) / 1000;
-        const r2 = (hash2(cx, cy, 31) % 1000) / 1000;
-        let type: MonsterId | null = null;
-        if (this.fam(x, y) === FAM.SNOW || this.fam(x + 3, y) === FAM.SNOW) {
-          if (r < 0.3) type = r2 < 0.7 ? "icewolf" : "samurai";
-        } else if (this.isUrban(x, y)) {
-          const dIn = Math.min(x - URBAN.x0, URBAN.x1 - x, y - URBAN.y0, URBAN.y1 - y);
-          if (dIn > 14) {
-            if (r < 0.14) type = "mouse";
-          } else if (r < 0.3) {
-            type = r2 < 0.55 ? "mouse" : "wolf";
-          }
+        const c = this.nearestWalkable(cx + (hx % CELL), cy + ((hx >>> 8) % CELL), 7, true);
+        if (!c) continue;
+        const dPlaza = Math.max(Math.abs(c.x - this.plaza.x), Math.abs(c.y - this.plaza.y));
+        if (dPlaza < 20) continue;
+        // vilas são zonas seguras
+        const loc = this.locationAt(c.x, c.y);
+        if (loc && loc.kind === "vila") continue;
+        let mobs: [MonsterId, number][];
+        let density: number;
+        if (this.isUrban(c.x, c.y)) {
+          if (dPlaza < 26) continue;
+          mobs = [["mouse", 1]];
+          density = 0.4;
+        } else if (loc) {
+          mobs = loc.mobs;
+          density = 0.8 * (loc.density ?? 1);
         } else {
-          const dOut = Math.max(URBAN.x0 - x, x - URBAN.x1, URBAN.y0 - y, y - URBAN.y1);
-          const cold = this.fam(x, y) === FAM.STONE || this.fam(x, y) === FAM.SNOW;
-          if (r < 0.32) {
-            // a região nevada do mapa é uma ilha; lobos de gelo vivem nas montanhas e rochedos alcançáveis
-            if (dOut >= 70 && cold && r2 < 0.7) type = "icewolf";
-            else if (dOut < 45) type = r2 < 0.6 ? "wolf" : "boxer";
-            else if (dOut < 110) type = r2 < 0.4 ? "boxer" : "bandit";
-            else type = r2 < 0.5 ? "bandit" : "samurai";
-          }
+          const dOut = Math.max(URBAN.x0 - c.x, c.x - URBAN.x1, URBAN.y0 - c.y, c.y - URBAN.y1);
+          const fb = this.fam(c.x, c.y) === FAM.SNOW ? FALLBACK[3] : dOut < 45 ? FALLBACK[0] : dOut < 110 ? FALLBACK[1] : FALLBACK[2];
+          mobs = fb.mobs;
+          density = fb.density;
         }
-        if (type) this.spawns.push({ x, y, type, alive: false, respawnAt: 0 });
+        if ((hash2(cx, cy, 19) % 1000) / 1000 > density) continue;
+        const n = 3 + (hash2(cx, cy, 29) % 2);
+        const used = new Set<number>();
+        for (let k = 0; k < n; k++) {
+          const hk = hash2(cx, cy, 100 + k);
+          const q = this.nearestWalkable(c.x + ((hk % 9) - 4), c.y + (((hk >>> 6) % 9) - 4), 3, true);
+          if (!q) continue;
+          const key = q.y * this.w + q.x;
+          if (used.has(key)) continue;
+          used.add(key);
+          const type = pick(mobs, (hash2(cx, cy, 200 + k) % 1000) / 1000);
+          if (MONSTERS[type]) this.spawns.push({ x: q.x, y: q.y, type, alive: false, respawnAt: 0 });
+        }
       }
     }
-    // sanidade: tipos válidos
-    this.spawns = this.spawns.filter((s) => MONSTERS[s.type]);
   }
 
   // BFS em 4 direções dentro de uma janela. stopDist: para ao chegar a essa distância (Chebyshev) do alvo.

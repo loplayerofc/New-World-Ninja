@@ -1,6 +1,7 @@
-"use client";
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
+  DOJUTSUS,
+  DOJUTSU_LIST,
   ELEMENTS,
   ELEMENT_COLOR,
   ELEMENT_JUTSU,
@@ -10,6 +11,10 @@ import {
   HAIR_STYLES,
   SKIN_TONES,
   VILLAGES,
+  lineageKind,
+  startElements,
+  type DojutsuId,
+  type LineageKind,
   type Element,
   type Look,
 } from "@/lib/game/constants";
@@ -18,27 +23,32 @@ import { playerSpec } from "@/lib/game/sprites";
 import { createCharacter } from "@/lib/client";
 import { newSave, type SaveData } from "@/lib/game/engine";
 import { Crest, ElementGlyph } from "./ui";
+import { DojutsuIcon, ElementIcon, Icon } from "./icons";
+
+const STEPS = ["Aparência", "Linhagem", "Elementos"];
 
 export default function CreateScreen({ onBack, onCreated }: { onBack: () => void; onCreated: (id: string, save: SaveData) => void }) {
+  const [step, setStep] = useState(0);
   const [name, setName] = useState("");
   const [look, setLook] = useState<Look>({ village: "konoha", hair: "espetado", hairColor: HAIR_COLORS[0], eyeColor: EYE_COLORS[0], skin: SKIN_TONES[1] });
-  const [els, setEls] = useState<Element[]>(["fogo", "raio"]);
+  const [dojutsu, setDojutsu] = useState<DojutsuId>("nenhum");
+  const [cat, setCat] = useState<LineageKind>("comum");
+  const [picks, setPicks] = useState<Element[]>(["fogo", "raio"]);
   const [dir, setDir] = useState(0);
   const [frame, setFrame] = useState(0);
   const [err, setErr] = useState("");
   const [busy, setBusy] = useState(false);
   const cv = useRef<HTMLCanvasElement>(null);
 
-  const sheet = useMemo(() => {
-    if (typeof document === "undefined") return null;
-    return bakeHumanoid(playerSpec(look, "genin"));
-  }, [look]);
+  const dj = DOJUTSUS[dojutsu];
+  const finalLook: Look = useMemo(() => ({ ...look, eyeColor: dj.eye || look.eyeColor }), [look, dj.eye]);
+  const sheet = useMemo(() => (typeof document === "undefined" ? null : bakeHumanoid(playerSpec(finalLook, "genin"))), [finalLook]);
+  const village = VILLAGES.find((v) => v.id === look.village)!;
 
   useEffect(() => {
-    const t = setInterval(() => setFrame((f) => (f === 0 ? 1 : f === 1 ? 0 : 0)), 520);
+    const t = setInterval(() => setFrame((f) => (f === 0 ? 1 : 0)), 520);
     return () => clearInterval(t);
   }, []);
-
   useEffect(() => {
     const c = cv.current;
     if (!c || !sheet) return;
@@ -48,23 +58,37 @@ export default function CreateScreen({ onBack, onCreated }: { onBack: () => void
     g.drawImage(sheet.canvas, frame * 32, dir * 32, 32, 32, 0, 0, c.width, c.height);
   }, [sheet, dir, frame]);
 
+  const nameOk = /^[A-Za-zÀ-ÿ]+( [A-Za-zÀ-ÿ]+)*$/.test(name.trim()) && name.trim().length >= 3 && name.trim().length <= 20;
+  const picksOk = picks.length === dj.free;
+  const chosen = startElements(dojutsu, picks);
+
+  function pickDojutsu(id: DojutsuId) {
+    const d = DOJUTSUS[id];
+    setDojutsu(id);
+    setPicks((cur) => cur.filter((x) => !d.forced.includes(x)).slice(0, d.free));
+  }
   function toggleEl(e: Element) {
-    setEls((cur) => {
+    if (dj.forced.includes(e) || dj.free === 0) return;
+    setPicks((cur) => {
       if (cur.includes(e)) return cur.filter((x) => x !== e);
-      if (cur.length >= 2) return [cur[1], e];
+      if (cur.length >= dj.free) return [...cur.slice(1), e].slice(-dj.free);
       return [...cur, e];
     });
   }
 
-  const nameOk = /^[A-Za-zÀ-ÿ]+( [A-Za-zÀ-ÿ]+)*$/.test(name.trim()) && name.trim().length >= 3 && name.trim().length <= 20;
+  function next() {
+    setErr("");
+    if (step === 0 && !nameOk) return setErr("O nome precisa ter de 3 a 20 letras (só letras e espaços).");
+    setStep((s) => Math.min(2, s + 1));
+  }
 
   async function submit() {
     setErr("");
     if (!nameOk) return setErr("O nome precisa ter de 3 a 20 letras (só letras e espaços).");
-    if (els.length !== 2) return setErr("Escolha exatamente 2 elementos.");
+    if (!picksOk) return setErr(dj.free === 1 ? "Escolha 1 elemento além do da sua linhagem." : "Escolha exatamente 2 elementos.");
     setBusy(true);
     try {
-      const save = newSave(name.trim(), look, [els[0], els[1]]);
+      const save = newSave(name.trim(), finalLook, chosen, dojutsu);
       const id = await createCharacter(save);
       onCreated(id, save);
     } catch (e) {
@@ -73,22 +97,30 @@ export default function CreateScreen({ onBack, onCreated }: { onBack: () => void
     }
   }
 
-  const village = VILLAGES.find((v) => v.id === look.village)!;
-
   return (
     <main className="create-root">
       <div className="title-bg dim" />
       <div className="title-shade" />
-      <section className="create-card">
-        <header>
+      <section className="wiz">
+        <header className="wiz-head">
           <button className="btn btn-ghost" onClick={onBack}>← Voltar</button>
-          <h2>Forje seu shinobi</h2>
+          <h2>Novo shinobi</h2>
+          <ol className="wiz-steps">
+            {STEPS.map((l, i) => (
+              <li key={l} className={i === step ? "cur" : i < step ? "past" : ""}>
+                <button onClick={() => i <= step && setStep(i)} disabled={i > step}>
+                  <b>{i + 1}</b>
+                  <span>{l}</span>
+                </button>
+              </li>
+            ))}
+          </ol>
         </header>
 
-        <div className="create-grid">
-          <div className="preview">
-            <div className="preview-stage" style={{ ["--accent" as string]: village.accent }}>
-              <canvas ref={cv} width={256} height={256} className="pixel" />
+        <div className="wiz-body">
+          <aside className="wiz-preview" style={{ ["--accent" as string]: dj.id === "nenhum" ? village.accent : dj.color }}>
+            <div className="preview-stage">
+              <canvas ref={cv} width={224} height={224} className="pixel" />
               <div className="preview-shadow" />
             </div>
             <div className="preview-dirs">
@@ -96,88 +128,139 @@ export default function CreateScreen({ onBack, onCreated }: { onBack: () => void
                 <button key={i} className={dir === i ? "on" : ""} onClick={() => setDir(i)}>{a}</button>
               ))}
             </div>
-            <div className="preview-info">
-              <Crest village={look.village} size={34} />
-              <div>
-                <strong>{name.trim() || "Seu nome"}</strong>
-                <small>{village.country} · Aluno · Nv 8</small>
-              </div>
+            <strong className="pv-name">{name.trim() || "Seu nome"}</strong>
+            <div className="pv-chips">
+              <span className="chip-info"><Crest village={look.village} size={18} /> {village.country.replace("Vila da ", "").replace("Vila do ", "")}</span>
+              <span className="chip-info"><DojutsuIcon id={dojutsu} stage={dojutsu === "sharingan" ? 2 : 0} size={18} /> {dj.name}</span>
+              {chosen.slice(0, dj.forced.length + picks.length).map((e) => (
+                <span key={e} className="chip-info" style={{ borderColor: ELEMENT_COLOR[e] }}><ElementIcon el={e} size={16} /> {ELEMENT_LABEL[e]}</span>
+              ))}
             </div>
-          </div>
+          </aside>
 
-          <div className="fields">
-            <label className="field">
-              <span>Nome</span>
-              <input value={name} maxLength={20} onChange={(e) => setName(e.target.value)} placeholder="Ex.: Kaito Uzumaki" spellCheck={false} autoFocus />
-            </label>
-
-            <div className="field">
-              <span>Vila</span>
-              <div className="village-row">
-                {VILLAGES.map((v) => (
-                  <button key={v.id} className={`village-btn${look.village === v.id ? " on" : ""}`} onClick={() => setLook({ ...look, village: v.id })} title={v.desc}>
-                    <Crest village={v.id} size={34} />
-                    <small>{v.country.replace("Vila da ", "").replace("Vila do ", "")}</small>
-                  </button>
-                ))}
-              </div>
-              <p className="hint">{village.desc}</p>
-            </div>
-
-            <div className="field">
-              <span>Cabelo</span>
-              <div className="chip-row">
-                {HAIR_STYLES.map((h) => (
-                  <button key={h.id} className={`chip${look.hair === h.id ? " on" : ""}`} onClick={() => setLook({ ...look, hair: h.id })}>{h.label}</button>
-                ))}
-              </div>
-              <div className="swatches">
-                {HAIR_COLORS.map((c) => (
-                  <button key={c} className={look.hairColor === c ? "on" : ""} style={{ background: c }} onClick={() => setLook({ ...look, hairColor: c })} aria-label={c} />
-                ))}
-              </div>
-            </div>
-
-            <div className="field two">
-              <div>
-                <span>Olhos</span>
-                <div className="swatches">
-                  {EYE_COLORS.map((c) => (
-                    <button key={c} className={look.eyeColor === c ? "on" : ""} style={{ background: c }} onClick={() => setLook({ ...look, eyeColor: c })} aria-label={c} />
-                  ))}
+          <div className="wiz-step">
+            {step === 0 && (
+              <div className="wiz-pane">
+                <label className="field">
+                  <span>Nome do shinobi</span>
+                  <input value={name} maxLength={20} onChange={(e) => setName(e.target.value)} onKeyDown={(e) => e.key === "Enter" && next()} placeholder="Ex.: Kaito Uzumaki" spellCheck={false} autoFocus />
+                </label>
+                <div className="field">
+                  <span>Vila</span>
+                  <div className="village-row">
+                    {VILLAGES.map((v) => (
+                      <button key={v.id} className={`village-btn${look.village === v.id ? " on" : ""}`} onClick={() => setLook({ ...look, village: v.id })} title={v.desc}>
+                        <Crest village={v.id} size={34} />
+                        <small>{v.country.replace("Vila da ", "").replace("Vila do ", "")}</small>
+                      </button>
+                    ))}
+                  </div>
+                </div>
+                <div className="field">
+                  <span>Cabelo</span>
+                  <div className="chip-row">
+                    {HAIR_STYLES.map((h) => (
+                      <button key={h.id} className={`chip${look.hair === h.id ? " on" : ""}`} onClick={() => setLook({ ...look, hair: h.id })}>{h.label}</button>
+                    ))}
+                  </div>
+                  <div className="swatches">
+                    {HAIR_COLORS.map((c) => (
+                      <button key={c} className={look.hairColor === c ? "on" : ""} style={{ background: c }} onClick={() => setLook({ ...look, hairColor: c })} aria-label={c} />
+                    ))}
+                  </div>
+                </div>
+                <div className="field">
+                  <span>Pele</span>
+                  <div className="swatches">
+                    {SKIN_TONES.map((c) => (
+                      <button key={c} className={look.skin === c ? "on" : ""} style={{ background: c }} onClick={() => setLook({ ...look, skin: c })} aria-label={c} />
+                    ))}
+                  </div>
                 </div>
               </div>
-              <div>
-                <span>Pele</span>
-                <div className="swatches">
-                  {SKIN_TONES.map((c) => (
-                    <button key={c} className={look.skin === c ? "on" : ""} style={{ background: c }} onClick={() => setLook({ ...look, skin: c })} aria-label={c} />
-                  ))}
+            )}
+
+            {step === 1 && (
+              <div className="wiz-pane">
+                <div className="field">
+                  <span>Linhagem</span>
+                  <div className="cat-tabs">
+                    {([["comum", "Comum"], ["dojutsu", "Dojutsu (olhos)"], ["kekkei", "Kekkei Genkai (sangue)"]] as [LineageKind, string][]).map(([k, label]) => (
+                      <button
+                        key={k}
+                        className={cat === k ? "on" : ""}
+                        onClick={() => {
+                          setCat(k);
+                          const first = DOJUTSU_LIST.find((d) => lineageKind(d) === k);
+                          if (first && lineageKind(DOJUTSUS[dojutsu]) !== k) pickDojutsu(first.id);
+                        }}
+                      >
+                        {label}
+                      </button>
+                    ))}
+                  </div>
+                  <div className="dojutsu-grid">
+                    {DOJUTSU_LIST.filter((d) => lineageKind(d) === cat).map((d) => (
+                      <button key={d.id} className={`dojutsu-btn${dojutsu === d.id ? " on" : ""}`} onClick={() => pickDojutsu(d.id)} style={{ ["--c" as string]: d.color }}>
+                        <DojutsuIcon id={d.id} stage={d.id === "sharingan" ? 2 : 0} size={40} active={dojutsu === d.id} />
+                        <b>{d.name}</b>
+                        <small>{d.clan}</small>
+                      </button>
+                    ))}
+                  </div>
+                </div>
+                <div className="dojutsu-info" style={{ ["--c" as string]: dj.color }}>
+                  <p className="tag">{dj.tagline}</p>
+                  <ul>
+                    {dj.perks.map((pk) => (
+                      <li key={pk}>{pk}</li>
+                    ))}
+                  </ul>
+                  <p className="active-skill"><b>Tecla 8 — {dj.active.name}</b></p>
                 </div>
               </div>
-            </div>
+            )}
 
-            <div className="field">
-              <span>Dois elementos iniciais <em>({els.length}/2)</em></span>
-              <div className="element-row">
-                {ELEMENTS.map((e) => (
-                  <button key={e} className={`element-btn${els.includes(e) ? " on" : ""}`} onClick={() => toggleEl(e)} style={{ ["--c" as string]: ELEMENT_COLOR[e] }}>
-                    <ElementGlyph el={e} size={42} dim={!els.includes(e)} />
-                    <b>{ELEMENT_LABEL[e]}</b>
-                  </button>
-                ))}
+            {step === 2 && (
+              <div className="wiz-pane">
+                <div className="field">
+                  <span>
+                    {dj.free === 0 ? "Seus elementos" : dj.free === 1 ? "Escolha mais 1 elemento" : "Escolha 2 elementos"}
+                    <em> ({dj.forced.length + picks.length}/2)</em>
+                  </span>
+                  <div className="element-row">
+                    {ELEMENTS.map((e) => {
+                      const forced = dj.forced.includes(e);
+                      const on = forced || picks.includes(e);
+                      return (
+                        <button key={e} className={`element-btn${on ? " on" : ""}${forced ? " forced" : ""}`} onClick={() => toggleEl(e)} style={{ ["--c" as string]: ELEMENT_COLOR[e] }}>
+                          <ElementGlyph el={e} size={40} dim={!on} />
+                          <b>{ELEMENT_LABEL[e]}</b>
+                          {forced && <small className="lock">{dj.name}</small>}
+                        </button>
+                      );
+                    })}
+                  </div>
+                  <p className="hint">
+                    {picksOk
+                      ? `${ELEMENT_JUTSU[chosen[0]].name} + ${ELEMENT_JUTSU[chosen[1]].name}. Dominando os dois, você libera a fusão deles.`
+                      : "Os elementos definem seus jutsus iniciais e as fusões que você libera primeiro."}
+                  </p>
+                </div>
               </div>
-              <p className="hint">
-                {els.length === 2
-                  ? `${ELEMENT_JUTSU[els[0]].name} e ${ELEMENT_JUTSU[els[1]].name}. Dominando os dois, você libera a fusão deles.`
-                  : "Escolha 2: eles definem seus jutsus iniciais e as fusões que você libera primeiro."}
-              </p>
-            </div>
+            )}
 
             {err && <p className="err">{err}</p>}
-            <button className="btn btn-big" disabled={busy} onClick={submit}>
-              {busy ? "Gravando no pergaminho…" : <><span className="kj">火</span> Começar a jornada em Konoha</>}
-            </button>
+            <footer className="wiz-foot">
+              {step > 0 ? <button className="btn btn-ghost" onClick={() => setStep(step - 1)}>◂ Voltar</button> : <span />}
+              {step < 2 ? (
+                <button className="btn btn-fire" onClick={next}>Próximo ▸</button>
+              ) : (
+                <button className="btn btn-big wiz-go" disabled={busy || !picksOk} onClick={submit}>
+                  {busy ? "Gravando…" : <><Icon name="leaf" size={22} /> Entrar em Konoha</>}
+                </button>
+              )}
+            </footer>
           </div>
         </div>
       </section>

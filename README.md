@@ -1,36 +1,26 @@
-# Narutibia Web — Vontade do Fogo
+# New World Ninja — Vontade do Fogo (versão Vite)
 
-Versão **jogável** do projeto [Cliente-NTO](https://github.com/loplayerofc/Cliente-NTO) rodando no navegador
-(Next.js + PostgreSQL/Drizzle). Visual ninja em pixel art procedural, HUD personalizado e ambientação noturna de Konoha.
+Port + melhorias do jogo [loplayerofc/New-World-Ninja](https://github.com/loplayerofc/New-World-Ninja)
+para React + Vite + Tailwind. Roda como página estática (um único `index.html`), sem servidor nem banco.
 
-## O que tem no jogo
+## Mapa e locais (expansível)
+- O mapa é o **Konoha real** do repositório original (`z7.bin`), embutido como texto em `src/lib/game/worldData.ts`.
+- `src/lib/game/locations.ts` define **vilas** (zonas seguras: Konoha, Suna, Kiri, Kumo, Iwa e aldeias menores) e **zonas de caça**
+  (nível sugerido + monstros). Para expandir o mundo, basta acrescentar linhas nessa tabela: nome no mapa, viagem rápida,
+  acampamentos e aviso de região são gerados automaticamente.
+- Monstros ficam em **acampamentos** (3–4 por grupo, bem espaçados) — nada de mobs espalhados. Ilhas e terras distantes são alcançadas pela viagem rápida.
+- 13 monstros (7 novos: urso, hiena, ninja renegado, marionete, lobo sombrio, cultista do Eclipse, golem de pedra).
 
-- **Mundo real**: o mapa de Konoha e arredores (`z7.bin` do repositório original) convertido em camadas semânticas
-  (`scripts/build-world.mjs` → `public/world/world.bin`): chão, água, florestas, casas, rochedos e lanternas.
-- **Arte 100% procedural** (sem depender do `Tibia.spr`): tiles com transição de bordas, árvores (bordo, sakura, pinheiro),
-  casas com telhados, lanternas, ninjas por rank (Aluno → Jounin), monstros e NPCs (Hokage, Tsunade, Iruka, Kakashi, Anko, Teuchi).
-- **Atmosfera**: ciclo dia/noite de 20 min, iluminação dinâmica (lanternas, janelas, jutsus), folhas de bordo, vagalumes,
-  neve, vinheta, trilha ambiente sintetizada (koto pentatônico + vento + grilos).
-- **HUD**: retrato do personagem, vida/chakra/XP, alvo, minimapa circular, pergaminho de missão, barra de jutsus com recarga,
-  log colorido, toasts de saga/rank/nível, diálogos com retrato.
-- **Sistemas do repositório original**: 4 ranks, 5 elementos, 10 fusões, Árvore Shuriken (pontos = etapas + 2×sagas + 2×ranks),
-  missões (5 etapas = 1 saga, 3 sagas = 1 rank), tabela de saque curada (`public/data/drop-table.json`), mochila e equipamentos.
-- **Combate**: kunai automático, jutsus elementais (Katon, Suiton, Fuuton, Doton, Raiton), fusões em área, Kawarimi, poções,
-  caça automática (`H`), viagem rápida (`B`).
-- **Persistência**: shinobis salvos no PostgreSQL (sem contas; chave do dono no navegador), autosave e **Hall dos Shinobis**.
+## Sistemas
+- **Árvore Shuriken** (`skilltree.ts`, `SkillTree.tsx`): grafo estilo *Path of Exile* com ~120 nós em forma de shuriken (maestrias, nós menores,
+  notáveis, pedras-chave com desvantagem e nós especiais). Bônus acumulam com **tetos** (críticos, esquiva, recarga, etc.) para não quebrar o jogo.
+- **Bot configurável** (`K`): poções (vida/chakra), jutsu de cura, Kawarimi, ordem de skills, fusões/dojutsu (nunca/grupo/sempre), alvo preferido,
+  manter combo, ignorar elites, raio de busca, reserva de chakra e **viagem automática** até a zona da missão.
+- **Mapa-múndi** (`N`): arrastar, zoom, nomes de vilas/zonas e viagem rápida por clique.
+- **12 linhagens**: Shinobi Comum; Dojutsu (Sharingan, Mangekyō, Byakugan, Tenseigan, Rinnegan, Jōgan, Ketsuryūgan); Kekkei Genkai de clã (Senju/Mokuton,
+  Yuki/Hyōton, Kaguya, Uzumaki). Tudo em `DOJUTSUS` (`constants.ts`): elementos garantidos, passivas e habilidade (slot 8).
+- 7 elementos (Fogo, Água, Vento, Terra, Raio, Yin, Yang), 21 Kekkei Genkai e 8 Kekkei Tōta.
+- História (prólogo + capítulos por saga + Diário `J`), tutorial guiado, HUD ninja compacto (menu no topo), controles touch, backup de save.
 
-## Controles
-
-`WASD`/setas andam · clique no chão anda · clique/`Tab` mira · `1`–`7` jutsus (`F1`/`F2` fusões) · `E` falar ·
-`H` caça automática · `I` mochila · `T` árvore · `C` shinobi · `B` viagem · `M` som · `+`/`-` zoom.
-
-## Desenvolvimento
-
-```bash
-npm run dev            # servidor de desenvolvimento
-npx drizzle-kit push   # aplica src/db/schema.ts
-node scripts/build-world.mjs <pasta web/idle do repo original>   # regenera public/world/world.bin
-```
-
-Código do jogo em `src/lib/game/` (`engine.ts` lógica, `renderer.ts` desenho, `art.ts` sprites/tiles procedurais,
-`world.ts` mapa e pathfinding, `constants.ts` regras) e interface em `src/components/`.
+## Spritesheets novas
+Coloque PNGs em `src/assets/sprites/` (veja o README da pasta): `player.png`, `npc-<id>.png`, `monster-<id>.png` (grade 4×4, células 32×32).

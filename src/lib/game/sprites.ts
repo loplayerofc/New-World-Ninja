@@ -1,5 +1,5 @@
 import { RANKS, villageById, type Look, type MonsterId, type Rank } from "./constants";
-import { bakeBeast, bakeHumanoid, bakeLog, type BeastSpec, type Cv, type HumanoidSpec, type Sheet } from "./art";
+import { bakeBeast, bakeHumanoid, bakeLog, mk, type BeastSpec, type Cv, type HumanoidSpec, type Sheet } from "./art";
 
 export function playerSpec(look: Look, rank: Rank): HumanoidSpec {
   const v = villageById(look.village);
@@ -50,19 +50,46 @@ const NPC_SPECS: Record<string, HumanoidSpec> = {
 const MONSTER_HUMANOID: Partial<Record<MonsterId, HumanoidSpec>> = {
   boxer: { skin: "#d9a070", hair: "curto", hairColor: "#15151a", eye: "#2a1a10", top: "#d9a070", topDark: "#b88050", pants: "#1c1c26", shoes: "#2a2a32", belt: "#c4382a", bare: true, gloves: "#c4382a", headband: "#c4382a" },
   bandit: { skin: "#c98f5f", hair: "curto", hairColor: "#2a1c14", eye: "#2a1a10", top: "#5a4632", topDark: "#3a2c20", pants: "#3a3228", shoes: "#2a2018", belt: "#7a2a2a", vest: "#3a3a42", mask: "#3a4660", sword: true, hat: "straw" },
+  rogue: { skin: "#c98f5f", hair: "curto", hairColor: "#15151a", eye: "#a02020", top: "#2a2a38", topDark: "#1a1a26", pants: "#22222e", shoes: "#14141c", belt: "#8a2a2a", headband: "#8a8a96", plate: true, mask: "#2a2a38", sword: true },
+  puppet: { skin: "#c8a070", hair: "curto", hairColor: "#2a1c14", eye: "#2a1a10", top: "#a8845a", topDark: "#7a5c38", pants: "#6a5030", shoes: "#4a3820", belt: "#8a3a2a", hat: "straw", mask: "#7a5c38", pads: true },
+  cultist: { skin: "#d0b090", hair: "curto", hairColor: "#101018", eye: "#e02030", top: "#14141e", topDark: "#0a0a12", pants: "#14141e", shoes: "#0a0a10", belt: "#7a1020", robe: "#16161f", robeTrim: "#b01828", hat: "kasa" },
+  golem: { skin: "#8a8a94", hair: "curto", hairColor: "#5a5a64", eye: "#ffcf4a", top: "#7a7a86", topDark: "#55555f", pants: "#55555f", shoes: "#3a3a44", belt: "#3a3a44", bare: true, pads: true, hat: "kabuto" },
   samurai: { skin: "#d9a070", hair: "curto", hairColor: "#1a1210", eye: "#2a1a10", top: "#8a2a2a", topDark: "#5a1c1c", pants: "#2a2a34", shoes: "#1a1a22", belt: "#d8b040", vest: "#5a1c1c", pads: true, hat: "kabuto", mustache: true, sword: true },
 };
 const MONSTER_BEAST: Partial<Record<MonsterId, BeastSpec>> = {
   mouse: { body: "#9c8f7a", light: "#b8ab94", dark: "#6a5f50", eye: "#101010", mouse: true },
   wolf: { body: "#7d8795", light: "#b8c0cc", dark: "#4e5662", eye: "#ffd84a" },
+  bear: { body: "#7a5230", light: "#a07848", dark: "#4a3018", eye: "#ffcf4a" },
+  hyena: { body: "#c4a46a", light: "#e8d4a0", dark: "#8a6a3a", eye: "#ff7a2a" },
+  shadowwolf: { body: "#3a3050", light: "#6a5a90", dark: "#1a1428", eye: "#d070ff" },
   icewolf: { body: "#a8cde6", light: "#eef8ff", dark: "#6a98bc", eye: "#40d0ff", ice: true },
 };
 
+// Spritesheets externas (src/assets/sprites/*.png) substituem a arte procedural. Veja o README da pasta.
+const SHEET_URLS = import.meta.glob("/src/assets/sprites/*.png", { eager: true, query: "?url", import: "default" }) as Record<string, string>;
+
 export class SpriteBank {
   private cache = new Map<string, Sheet>();
+  private over = new Map<string, Sheet>();
   private log: Cv | null = null;
 
+  constructor() {
+    for (const [path, url] of Object.entries(SHEET_URLS)) {
+      const key = (path.split("/").pop() ?? "").replace(/\.png$/i, "").toLowerCase();
+      const img = new Image();
+      img.onload = () => {
+        const [c, g] = mk(128, 128);
+        g.imageSmoothingEnabled = false;
+        g.drawImage(img, 0, 0, 128, 128);
+        this.over.set(key, { canvas: c });
+      };
+      img.src = url;
+    }
+  }
+
   player(look: Look, rank: Rank): Sheet {
+    const ov = this.over.get(`player-${rank}`) ?? this.over.get("player");
+    if (ov) return ov;
     const key = `p|${look.village}|${look.hair}|${look.hairColor}|${look.eyeColor}|${look.skin}|${rank}`;
     let s = this.cache.get(key);
     if (!s) {
@@ -72,6 +99,8 @@ export class SpriteBank {
     return s;
   }
   npc(id: string): Sheet {
+    const ov = this.over.get(`npc-${id}`);
+    if (ov) return ov;
     const key = `n|${id}`;
     let s = this.cache.get(key);
     if (!s) {
@@ -81,6 +110,8 @@ export class SpriteBank {
     return s;
   }
   monster(id: MonsterId): Sheet {
+    const ov = this.over.get(`monster-${id}`);
+    if (ov) return ov;
     const key = `m|${id}`;
     let s = this.cache.get(key);
     if (!s) {

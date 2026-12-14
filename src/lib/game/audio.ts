@@ -14,7 +14,14 @@ class GameAudio {
   private cricketGain: GainNode | null = null;
   private timer: ReturnType<typeof setInterval> | null = null;
   muted = false;
-  private night = 0;
+  volume = (() => {
+    try {
+      const v = Number(window.localStorage.getItem("nwn-volume"));
+      return Number.isFinite(v) && v > 0 && v <= 1 ? v : 0.8;
+    } catch {
+      return 0.8;
+    }
+  })();
 
   init() {
     if (this.ctx) {
@@ -26,7 +33,7 @@ class GameAudio {
     const ctx = new AC();
     this.ctx = ctx;
     this.master = ctx.createGain();
-    this.master.gain.value = this.muted ? 0 : 0.8;
+    this.master.gain.value = this.muted ? 0 : this.volume;
     this.master.connect(ctx.destination);
     this.sfxGain = ctx.createGain();
     this.sfxGain.gain.value = 0.5;
@@ -57,10 +64,18 @@ class GameAudio {
 
   setMuted(m: boolean) {
     this.muted = m;
-    if (this.master && this.ctx) this.master.gain.setTargetAtTime(m ? 0 : 0.8, this.ctx.currentTime, 0.05);
+    if (this.master && this.ctx) this.master.gain.setTargetAtTime(m ? 0 : this.volume, this.ctx.currentTime, 0.05);
+  }
+  setVolume(v: number) {
+    this.volume = Math.max(0.02, Math.min(1, v));
+    try {
+      window.localStorage.setItem("nwn-volume", String(this.volume));
+    } catch {
+      /* sem armazenamento */
+    }
+    if (this.master && this.ctx && !this.muted) this.master.gain.setTargetAtTime(this.volume, this.ctx.currentTime, 0.05);
   }
   setNight(n: number) {
-    this.night = n;
     if (this.cricketGain && this.ctx) this.cricketGain.gain.setTargetAtTime(n > 0.5 ? (n - 0.5) * 0.05 : 0, this.ctx.currentTime, 1);
   }
 
