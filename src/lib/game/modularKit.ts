@@ -104,12 +104,20 @@ function validateAtlas(): boolean {
     const layer = loaded.get(name);
     if (!layer || !validateLayer(name, layer.image)) return false;
   }
-  // The base and outfit must share the exact same feet anchor in every pose.
+  // Base, outfit, face, and each hairstyle must share the same horizontal anchor.
   for (let row = 0; row < 4; row++) {
     for (let col = 0; col < 4; col++) {
       const body = cellBounds(loaded.get("body")!.image, col, row);
       const clothes = cellBounds(loaded.get("clothes")!.image, col, row);
-      if (!body || !clothes || body.bottom !== clothes.bottom) return false;
+      const face = cellBounds(loaded.get("face")!.image, col, row);
+      if (!body || !clothes || !face || body.bottom !== clothes.bottom) return false;
+      const center = (bounds: NonNullable<typeof body>) => (bounds.left + bounds.right) / 2;
+      if (Math.abs(center(body) - center(clothes)) > 2) return false;
+      if (Math.abs(center(body) - center(face)) > 2) return false;
+      for (const hairName of ["hair-short", "hair-spiky", "hair-long"] as const) {
+        const hair = cellBounds(loaded.get(hairName)!.image, col, row);
+        if (!hair || Math.abs(center(face) - center(hair)) > 2) return false;
+      }
     }
   }
   return true;
