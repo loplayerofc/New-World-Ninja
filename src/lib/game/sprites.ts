@@ -1,4 +1,4 @@
-import { RANKS, villageById, type Look, type MonsterId, type Rank } from "./constants";
+import { RANKS, villageById, type DojutsuId, type Look, type MonsterId, type Rank } from "./constants";
 import { bakeBeast, bakeHumanoid, bakeLog, mk, type BeastSpec, type Cv, type HumanoidSpec, type Sheet } from "./art";
 import { kitPlayer } from "./kit";
 import { modularPlayer } from "./modularKit";
@@ -89,10 +89,10 @@ export class SpriteBank {
     }
   }
 
-  player(look: Look, rank: Rank): Sheet {
+  player(look: Look, rank: Rank, dojutsu: DojutsuId = "nenhum"): Sheet {
     // Prefer the validated modular avatar. External legacy sheets remain a
-    // fallback until the complete six-layer kit is available.
-    const modular = modularPlayer(look, rank);
+    // fallback until the complete seven-sheet modular atlas is available.
+    const modular = modularPlayer(look, rank, dojutsu);
     if (modular) return modular;
     const ov = this.over.get(`player-${rank}`) ?? this.over.get("player");
     if (ov) return ov;
