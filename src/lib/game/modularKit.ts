@@ -82,7 +82,7 @@ export function loadModularKit(): Promise<boolean> {
 }
 
 export function modularKitReady(): boolean {
-  return loaded.has("body");
+  return ORDER.every((name) => loaded.has(name));
 }
 
 /** Returns null until a valid modular body sheet is present. */
