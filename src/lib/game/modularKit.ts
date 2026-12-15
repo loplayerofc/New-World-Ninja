@@ -7,7 +7,7 @@ import type { Look, Rank } from "./constants";
  * (front, left, right, back), 64px per cell.
  *
  * Files are loaded in the fixed order below. Missing optional layers are
- * ignored; the modular renderer is enabled only when layer-body.png exists.
+ * ignored; the modular renderer is enabled only when all six layers exist.
  */
 const URLS = import.meta.glob("/src/assets/sprites/modular/layer-*.png", {
   eager: true,
@@ -74,7 +74,9 @@ export function loadModularKit(): Promise<boolean> {
     }),
   ).then(() => {
     cache.clear();
-    return loaded.has("body");
+    // Never expose a partially assembled avatar: missing layers would make
+    // clothing/face/hair silently disappear in the preview or in-world.
+    return ORDER.every((name) => loaded.has(name));
   });
   return pending;
 }
@@ -86,7 +88,7 @@ export function modularKitReady(): boolean {
 /** Returns null until a valid modular body sheet is present. */
 export function modularPlayer(_look: Look, _rank: Rank): Sheet | null {
   const body = loaded.get("body");
-  if (!body) return null;
+  if (!body || !ORDER.every((name) => loaded.has(name))) return null;
 
   const key = ORDER.map((name) => loaded.get(name)?.url ?? "-").join("|");
   const cached = cache.get(key);
