@@ -21,7 +21,7 @@ import {
 import { bakeHumanoid } from "@/lib/game/art";
 import { playerSpec } from "@/lib/game/sprites";
 import { kitPlayer, kitReady, loadKit } from "@/lib/game/kit";
-import { loadModularKit, modularPlayer } from "@/lib/game/modularKit";
+import { loadModularKit, modularKitReady, modularPlayer } from "@/lib/game/modularKit";
 import { createCharacter } from "@/lib/client";
 import { newSave, type SaveData } from "@/lib/game/engine";
 import { Crest, ElementGlyph } from "./ui";
@@ -49,9 +49,15 @@ export default function CreateScreen({ onBack, onCreated }: { onBack: () => void
   const village = VILLAGES.find((v) => v.id === look.village)!;
 
   useEffect(() => {
-    void Promise.all([loadKit(), loadModularKit()]).then(([ok]) => {
-      if (ok || kitReady()) setKitOn(true);
+    let active = true;
+    void Promise.all([loadKit(), loadModularKit()]).then(([kitOk, modularOk]) => {
+      if (active && (kitOk || modularOk || kitReady() || modularKitReady())) {
+        setKitOn(true);
+      }
     });
+    return () => {
+      active = false;
+    };
   }, []);
   useEffect(() => {
     const t = setInterval(() => setFrame((f) => (f + 1) % 3), 420);
