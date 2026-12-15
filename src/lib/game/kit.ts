@@ -113,7 +113,7 @@ function compose(look: Look, rank: Rank): Sheet {
             const bodyIndex = bd[i] >> 4;
             // The indexed base sheet reserves palette index 15 for the light eye pixels.
             // Tint only the small frontal eye area so white outfit/metal accents stay intact.
-            if (dir === 0 && bodyIndex === 15 && y >= 19 && y <= 27 && x >= 22 && x <= 41) {
+            if (dir !== 3 && bodyIndex === 15 && y >= 19 && y <= 27 && x >= 20 && x <= 41) {
               c = hexToRgb(look.eyeColor);
             }
             if (!c && dir !== 0) {
