@@ -452,7 +452,7 @@ export class Renderer {
     {
       const p = eng.p;
       const rp = eng.renderPos(p);
-      const sheet = this.sprites.player(eng.save.look, eng.save.rank);
+      const sheet = this.sprites.player(eng.save.look, eng.save.rank, eng.save.dojutsu ?? "nenhum");
       out.push({
         row: Math.round(rp.y),
         draw: (sxf, syf) => {
