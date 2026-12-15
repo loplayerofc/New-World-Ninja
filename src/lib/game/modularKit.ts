@@ -48,7 +48,7 @@ async function decode(url: string): Promise<HTMLImageElement | null> {
 
     // Reject flattened/checkerboard exports: every modular layer must contain
     // real transparent pixels as well as visible pixels.
-    const [canvas, context] = mk(256, 256);
+    const [, context] = mk(256, 256);
     context.imageSmoothingEnabled = false;
     context.drawImage(image, 0, 0);
     const pixels = context.getImageData(0, 0, 256, 256).data;
