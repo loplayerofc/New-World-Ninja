@@ -90,10 +90,12 @@ export class SpriteBank {
   }
 
   player(look: Look, rank: Rank): Sheet {
-    const ov = this.over.get(`player-${rank}`) ?? this.over.get("player");
-    if (ov) return ov;
+    // Prefer the validated modular avatar. External legacy sheets remain a
+    // fallback until the complete six-layer kit is available.
     const modular = modularPlayer(look, rank);
     if (modular) return modular;
+    const ov = this.over.get(`player-${rank}`) ?? this.over.get("player");
+    if (ov) return ov;
     const fromKit = kitPlayer(look, rank);
     if (fromKit) return fromKit;
     const key = `p|${look.village}|${look.hair}|${look.hairColor}|${look.eyeColor}|${look.skin}|${rank}`;
