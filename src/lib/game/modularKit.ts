@@ -37,7 +37,7 @@ let atlasValidated = false;
 
 function layerName(path: string): LayerName | null {
   const match = path.match(/layer-([a-z_-]+)\.png$/i);
-  const raw = match?.[1]?.toLowerCase().replaceAll("_", "-");
+  const raw = match?.[1]?.toLowerCase().replace(/_/g, "-");
   const name = raw === "outfit" ? "clothes" : raw;
   return ORDER.includes(name as LayerName) ? (name as LayerName) : null;
 }
@@ -67,7 +67,7 @@ async function decode(url: string): Promise<HTMLImageElement | null> {
 }
 
 function cellBounds(image: HTMLImageElement, col: number, row: number) {
-  const [canvas, context] = mk(64, 64);
+  const [, context] = mk(64, 64);
   context.drawImage(image, col * 64, row * 64, 64, 64, 0, 0, 64, 64);
   const alpha = context.getImageData(0, 0, 64, 64).data;
   let left = 64, top = 64, right = -1, bottom = -1;
