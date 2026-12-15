@@ -182,6 +182,22 @@ export default function CreateScreen({ onBack, onCreated }: { onBack: () => void
                     ))}
                   </div>
                 </div>
+                <div className="field">
+                  <span>Olhos naturais</span>
+                  <div className="swatches">
+                    {EYE_COLORS.map((c) => (
+                      <button
+                        key={c}
+                        className={look.eyeColor === c ? "on" : ""}
+                        style={{ background: c }}
+                        onClick={() => setLook({ ...look, eyeColor: c })}
+                        aria-label={`Cor dos olhos ${c}`}
+                        title={c}
+                      />
+                    ))}
+                  </div>
+                  <small className="hint">A linhagem ocular pode substituir esta cor ao escolher um dojutsu.</small>
+                </div>
               </div>
             )}
 
