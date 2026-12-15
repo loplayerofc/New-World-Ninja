@@ -3,6 +3,7 @@ import {
   DOJUTSUS,
   DOJUTSU_LIST,
   ELEMENTS,
+  FUSIONS,
   ELEMENT_COLOR,
   ELEMENT_JUTSU,
   ELEMENT_LABEL,
@@ -246,7 +247,18 @@ export default function CreateScreen({ onBack, onCreated }: { onBack: () => void
                   {cat === "kekkei" && (
                     <section className="lineage-progression blood-progression">
                       <b>Herança sanguínea</b>
-                      <p>{dj.innate ? `Kekkei Genkai inata: ${dj.innate.split("+").map((id) => ELEMENT_LABEL[id as Element]).join(" + ")}.` : "Afinidades elementais herdadas desta linhagem."}</p>
+                      {(() => {
+                        const fusion = FUSIONS.find((item) => item.id === dj.innate);
+                        return fusion ? (
+                          <div className="blood-fusion">
+                            <b>{fusion.name} · {fusion.jutsu}</b>
+                            <p>{fusion.lore}</p>
+                            <small>Elementos herdados: {dj.forced.map((id) => ELEMENT_LABEL[id]).join(" + ")}</small>
+                          </div>
+                        ) : (
+                          <p>Elementos associados: {dj.forced.length ? dj.forced.map((id) => ELEMENT_LABEL[id]).join(" + ") : "afinidades escolhidas na criação"}.</p>
+                        );
+                      })()}
                       <b>Evolução da linhagem</b>
                       <ol>{dj.stages.map((stage) => <li key={stage}>{stage}</li>)}</ol>
                       <small>As técnicas de sangue evoluem com o domínio da linhagem. Elas não alteram os olhos.</small>
