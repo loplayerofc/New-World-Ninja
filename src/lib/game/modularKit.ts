@@ -1,5 +1,5 @@
 import { mk, type Sheet } from "./art";
-import type { Look, Rank } from "./constants";
+import { rankIndex, type DojutsuId, type Look, type Rank } from "./constants";
 
 /**
  * Optional RGBA layer sheets. Each file is a 256x256 PNG:
@@ -30,6 +30,7 @@ type LayerName = (typeof ORDER)[number];
 type DecodedLayer = { image: HTMLImageElement; url: string };
 
 const loaded = new Map<LayerName, DecodedLayer>();
+const eyeVariants = new Map<string, DecodedLayer>();
 const cache = new Map<string, Sheet>();
 let pending: Promise<boolean> | null = null;
 
@@ -69,10 +70,15 @@ async function decode(url: string): Promise<HTMLImageElement | null> {
 export function loadModularKit(): Promise<boolean> {
   pending ??= Promise.all(
     Object.entries(URLS).map(async ([path, url]) => {
-      const name = layerName(path);
-      if (!name) return;
+      const variant = path.match(/layer-eyes-([a-z]+)-(\\d)\\.png$/i);
       const image = await decode(url);
-      if (image) loaded.set(name, { image, url });
+      if (!image) return;
+      if (variant) {
+        eyeVariants.set(variant[1].toLowerCase() + "-" + variant[2], { image, url });
+        return;
+      }
+      const name = layerName(path);
+      if (name) loaded.set(name, { image, url });
     }),
   ).then(() => {
     cache.clear();
@@ -88,7 +94,7 @@ export function modularKitReady(): boolean {
 }
 
 /** Returns null until a valid modular body sheet is present. */
-export function modularPlayer(look: Look, rank: Rank): Sheet | null {
+export function modularPlayer(look: Look, rank: Rank, dojutsu: DojutsuId = "nenhum"): Sheet | null {
   const body = loaded.get("body");
   if (!body || !ORDER.every((name) => loaded.has(name))) return null;
 
@@ -96,8 +102,14 @@ export function modularPlayer(look: Look, rank: Rank): Sheet | null {
     look.hair === "curto" ? "hair-short" :
     look.hair === "longo" ? "hair-long" : "hair-spiky";
   const selected = ORDER.filter((name) => !name.startsWith("hair-") || name === hairLayer);
+  const eyeStage = rankIndex(rank) + 1;
+  const eyeVariant = dojutsu === "sharingan" && rank === "jounin" ? "mangekyou-4" : dojutsu + "-" + eyeStage;
+  const selectedEyes = eyeVariants.get(eyeVariant) ?? loaded.get("eyes");
   const key = [
     rank,
+    dojutsu,
+    eyeVariant,
+    selectedEyes?.url ?? "-",
     look.village,
     look.hair,
     look.hairColor,
@@ -115,32 +127,12 @@ export function modularPlayer(look: Look, rank: Rank): Sheet | null {
   for (const name of selected) {
     const layer = loaded.get(name);
     if (!layer) continue;
-    if (name !== "eyes") {
-      context.drawImage(layer.image, 0, 0);
+    if (name === "eyes") {
+      // Authored lineage sheets replace natural iris artwork; no hue filters.
+      context.drawImage((selectedEyes ?? layer).image, 0, 0);
       continue;
     }
-
-    // The eyes sheet is an iris-only overlay (sclera/outline stay on face).
-    // Recolor it from the selected lineage while preserving alpha and shading.
-    const [, eyeContext] = mk(256, 256);
-    eyeContext.imageSmoothingEnabled = false;
-    eyeContext.drawImage(layer.image, 0, 0);
-    const pixels = eyeContext.getImageData(0, 0, 256, 256);
-    const tint = Number.parseInt(look.eyeColor.replace("#", ""), 16);
-    const tr = (tint >> 16) & 255;
-    const tg = (tint >> 8) & 255;
-    const tb = tint & 255;
-    for (let i = 0; i < pixels.data.length; i += 4) {
-      const alpha = pixels.data[i + 3];
-      if (alpha === 0) continue;
-      const luminance = (pixels.data[i] * 0.299 + pixels.data[i + 1] * 0.587 + pixels.data[i + 2] * 0.114) / 255;
-      const shade = 0.35 + luminance * 0.65;
-      pixels.data[i] = Math.round(tr * shade);
-      pixels.data[i + 1] = Math.round(tg * shade);
-      pixels.data[i + 2] = Math.round(tb * shade);
-    }
-    eyeContext.putImageData(pixels, 0, 0);
-    context.drawImage(eyeContext.canvas, 0, 0);
+    context.drawImage(layer.image, 0, 0);
   }
 
   const sheet = { canvas, cell: 64 };
