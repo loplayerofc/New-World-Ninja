@@ -828,7 +828,8 @@ function outline(c: Cv, color = "#15121c") {
 }
 
 export interface Sheet {
-  canvas: Cv; // 4 frames (x) × 4 dirs (y), células de 32x32
+  canvas: Cv; // 4 quadros (x) × 4 direções (y): sul, oeste, leste, norte
+  cell: number; // lado da célula em px (32 = arte procedural, 64 = spritesheets do kit)
 }
 
 function flipped(src: Cv, sx: number, sy: number): Cv {
@@ -858,7 +859,7 @@ export function bakeHumanoid(spec: HumanoidSpec): Sheet {
     g.drawImage(cells["E" + f], f * CELL, CELL * 2);
     g.drawImage(cells["N" + f], f * CELL, CELL * 3);
   }
-  return { canvas: sheet };
+  return { canvas: sheet, cell: CELL };
 }
 
 // ---------------------------------------------------------------------------------------
@@ -997,7 +998,7 @@ export function bakeBeast(spec: BeastSpec): Sheet {
     g.drawImage(cells["E" + f], f * CELL, CELL * 2);
     g.drawImage(cells["N" + f], f * CELL, CELL * 3);
   }
-  return { canvas: sheet };
+  return { canvas: sheet, cell: CELL };
 }
 
 // Tronco de substituição (Kawarimi)
@@ -1019,8 +1020,8 @@ export function drawPortrait(target: HTMLCanvasElement, sheet: Sheet, scale = 5)
   const g = target.getContext("2d")!;
   g.imageSmoothingEnabled = false;
   g.clearRect(0, 0, target.width, target.height);
-  const sw = 22;
-  const sh = 22;
-  const dx = Math.round((target.width - sw * scale) / 2);
-  g.drawImage(sheet.canvas, 5, 0, sw, sh, dx, 2, sw * scale, sh * scale);
+  const k = sheet.cell / CELL;
+  const dw = 22 * scale;
+  const dx = Math.round((target.width - dw) / 2);
+  g.drawImage(sheet.canvas, 5 * k, 0, 22 * k, 22 * k, dx, 2, dw, dw);
 }

@@ -20,6 +20,7 @@ import {
 } from "@/lib/game/constants";
 import { bakeHumanoid } from "@/lib/game/art";
 import { playerSpec } from "@/lib/game/sprites";
+import { kitPlayer, kitReady, loadKit } from "@/lib/game/kit";
 import { createCharacter } from "@/lib/client";
 import { newSave, type SaveData } from "@/lib/game/engine";
 import { Crest, ElementGlyph } from "./ui";
@@ -38,13 +39,17 @@ export default function CreateScreen({ onBack, onCreated }: { onBack: () => void
   const [frame, setFrame] = useState(0);
   const [err, setErr] = useState("");
   const [busy, setBusy] = useState(false);
+  const [kitOn, setKitOn] = useState(kitReady());
   const cv = useRef<HTMLCanvasElement>(null);
 
   const dj = DOJUTSUS[dojutsu];
   const finalLook: Look = useMemo(() => ({ ...look, eyeColor: dj.eye || look.eyeColor }), [look, dj.eye]);
-  const sheet = useMemo(() => (typeof document === "undefined" ? null : bakeHumanoid(playerSpec(finalLook, "genin"))), [finalLook]);
+  const sheet = useMemo(() => (typeof document === "undefined" ? null : kitPlayer(finalLook, "genin") ?? bakeHumanoid(playerSpec(finalLook, "genin"))), [finalLook, kitOn]);
   const village = VILLAGES.find((v) => v.id === look.village)!;
 
+  useEffect(() => {
+    void loadKit().then((ok) => ok && setKitOn(true));
+  }, []);
   useEffect(() => {
     const t = setInterval(() => setFrame((f) => (f === 0 ? 1 : 0)), 520);
     return () => clearInterval(t);
@@ -55,7 +60,7 @@ export default function CreateScreen({ onBack, onCreated }: { onBack: () => void
     const g = c.getContext("2d")!;
     g.imageSmoothingEnabled = false;
     g.clearRect(0, 0, c.width, c.height);
-    g.drawImage(sheet.canvas, frame * 32, dir * 32, 32, 32, 0, 0, c.width, c.height);
+    g.drawImage(sheet.canvas, frame * sheet.cell, dir * sheet.cell, sheet.cell, sheet.cell, 0, 0, c.width, c.height);
   }, [sheet, dir, frame]);
 
   const nameOk = /^[A-Za-zÀ-ÿ]+( [A-Za-zÀ-ÿ]+)*$/.test(name.trim()) && name.trim().length >= 3 && name.trim().length <= 20;

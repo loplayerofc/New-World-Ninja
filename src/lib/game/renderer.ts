@@ -1,5 +1,5 @@
 import { missionAt } from "./constants";
-import { CELL, TREE_H, TREE_W, TS, mk, type Atlas, type Cv } from "./art";
+import { CELL, TREE_H, TREE_W, TS, mk, type Atlas, type Cv, type Sheet } from "./art";
 import type { Fx, GameEngine, Npc } from "./engine";
 import type { SpriteBank } from "./sprites";
 import { FAM, SOL, URBAN, hash2 } from "./world";
@@ -364,7 +364,7 @@ export class Renderer {
     const ctx = this.ctx;
 
     const drawSprite = (
-      sheet: Cv,
+      sheet: Sheet,
       dir: number,
       frame: number,
       wx: number,
@@ -383,14 +383,15 @@ export class Renderer {
       ctx.ellipse(cx, feet - 2 * sc, 9 * sc, 3.6 * sc, 0, 0, Math.PI * 2);
       ctx.fill();
       const dw = CELL * sc;
+      const cs = sheet.cell;
       const dx = Math.round(cx - dw / 2);
       const dy = Math.round(feet - 31 * sc - lift);
       ctx.globalAlpha = alpha;
-      ctx.drawImage(sheet, frame * CELL, dir * CELL, CELL, CELL, dx, dy, dw, dw);
+      ctx.drawImage(sheet.canvas, frame * cs, dir * cs, cs, cs, dx, dy, dw, dw);
       if (flash) {
         ctx.globalCompositeOperation = "lighter";
         ctx.globalAlpha = 0.65 * alpha;
-        ctx.drawImage(sheet, frame * CELL, dir * CELL, CELL, CELL, dx, dy, dw, dw);
+        ctx.drawImage(sheet.canvas, frame * cs, dir * cs, cs, cs, dx, dy, dw, dw);
         ctx.globalCompositeOperation = "source-over";
       }
       ctx.globalAlpha = 1;
@@ -398,7 +399,7 @@ export class Renderer {
 
     // NPCs
     for (const n of eng.npcs) {
-      const sheet = this.sprites.npc(n.def.id).canvas;
+      const sheet = this.sprites.npc(n.def.id);
       out.push({
         row: n.y,
         draw: (sxf, syf) => {
@@ -410,7 +411,7 @@ export class Renderer {
     // monstros
     for (const m of eng.monsters) {
       const rp = eng.renderPos(m);
-      const sheet = this.sprites.monster(m.def.id).canvas;
+      const sheet = this.sprites.monster(m.def.id);
       let alpha = 1;
       if (m.dying > 0) alpha = Math.max(0, 1 - (now - m.dying) / 600);
       if (alpha <= 0) continue;
@@ -451,7 +452,7 @@ export class Renderer {
     {
       const p = eng.p;
       const rp = eng.renderPos(p);
-      const sheet = this.sprites.player(eng.save.look, eng.save.rank).canvas;
+      const sheet = this.sprites.player(eng.save.look, eng.save.rank);
       out.push({
         row: Math.round(rp.y),
         draw: (sxf, syf) => {

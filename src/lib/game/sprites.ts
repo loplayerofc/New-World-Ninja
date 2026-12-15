@@ -1,5 +1,6 @@
 import { RANKS, villageById, type Look, type MonsterId, type Rank } from "./constants";
 import { bakeBeast, bakeHumanoid, bakeLog, mk, type BeastSpec, type Cv, type HumanoidSpec, type Sheet } from "./art";
+import { kitPlayer } from "./kit";
 
 export function playerSpec(look: Look, rank: Rank): HumanoidSpec {
   const v = villageById(look.village);
@@ -78,10 +79,10 @@ export class SpriteBank {
       const key = (path.split("/").pop() ?? "").replace(/\.png$/i, "").toLowerCase();
       const img = new Image();
       img.onload = () => {
-        const [c, g] = mk(128, 128);
+        const [c, g] = mk(img.naturalWidth, img.naturalHeight);
         g.imageSmoothingEnabled = false;
-        g.drawImage(img, 0, 0, 128, 128);
-        this.over.set(key, { canvas: c });
+        g.drawImage(img, 0, 0);
+        this.over.set(key, { canvas: c, cell: img.naturalWidth / 4 });
       };
       img.src = url;
     }
@@ -90,6 +91,8 @@ export class SpriteBank {
   player(look: Look, rank: Rank): Sheet {
     const ov = this.over.get(`player-${rank}`) ?? this.over.get("player");
     if (ov) return ov;
+    const fromKit = kitPlayer(look, rank);
+    if (fromKit) return fromKit;
     const key = `p|${look.village}|${look.hair}|${look.hairColor}|${look.eyeColor}|${look.skin}|${rank}`;
     let s = this.cache.get(key);
     if (!s) {

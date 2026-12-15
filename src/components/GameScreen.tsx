@@ -25,6 +25,7 @@ import {
 import { GameEngine, SLOT_COUNT, type GameEvent, type LogKind, type SaveData } from "@/lib/game/engine";
 import { World } from "@/lib/game/world";
 import { createAtlas, drawPortrait } from "@/lib/game/art";
+import { kitReady, loadKit } from "@/lib/game/kit";
 import { SpriteBank } from "@/lib/game/sprites";
 import { Renderer, nightness } from "@/lib/game/renderer";
 import { gameAudio } from "@/lib/game/audio";
@@ -107,13 +108,6 @@ export default function GameScreen({ charId, save, onExit }: { charId: string; s
     setStory(null);
     d?.onClose?.();
   };
-  const finishTutorial = () => {
-    const e = engRef.current;
-    if (e) e.save.tutorialDone = true;
-    setTutStep(null);
-    void doSave();
-  };
-
   const doSave = useCallback(
     async (keepalive = false) => {
       const eng = engRef.current;
@@ -123,6 +117,19 @@ export default function GameScreen({ charId, save, onExit }: { charId: string; s
       setSaveState(ok ? "ok" : "err");
     },
     [charId],
+  );
+  const finishTutorial = useCallback(() => {
+    const e = engRef.current;
+    if (e) e.save.tutorialDone = true;
+    setTutStep(null);
+    void doSave();
+  }, [doSave]);
+  const stepTutorial = useCallback(
+    (n: number) => {
+      if (n >= TUTORIAL_HL.length) finishTutorial();
+      else setTutStep(Math.max(0, n));
+    },
+    [finishTutorial],
   );
 
   // ------------------------------------------------------------------ boot do jogo
@@ -345,9 +352,13 @@ export default function GameScreen({ charId, save, onExit }: { charId: string; s
   const eng = engRef.current;
   const rank = eng?.save.rank;
   useEffect(() => {
-    const e = engRef.current;
-    const sp = spritesRef.current;
-    if (e && sp && portraitRef.current) drawPortrait(portraitRef.current, sp.player(e.save.look, e.save.rank), 4);
+    const draw = () => {
+      const e = engRef.current;
+      const sp = spritesRef.current;
+      if (e && sp && portraitRef.current) drawPortrait(portraitRef.current, sp.player(e.save.look, e.save.rank), 4);
+    };
+    draw();
+    if (!kitReady()) void loadKit().then((ok) => ok && draw());
   }, [status, rank]);
 
   useEffect(() => {
@@ -637,7 +648,7 @@ export default function GameScreen({ charId, save, onExit }: { charId: string; s
           {touch && !dialog && !panel && !story && !eng.p.dead && <TouchControls eng={eng} />}
           {story && <StoryModal data={story} onClose={closeStory} />}
           {tutStep !== null && !story && !dialog && (
-            <Tutorial eng={eng} step={tutStep} touch={touch} onStep={(n) => (n >= TUTORIAL_HL.length ? finishTutorial() : setTutStep(Math.max(0, n)))} onFinish={finishTutorial} />
+            <Tutorial eng={eng} step={tutStep} touch={touch} onStep={stepTutorial} onFinish={finishTutorial} />
           )}
           {dialog && spritesRef.current && <DialogBox npc={dialog} sprites={spritesRef.current} onClose={closeDialog} />}
 

@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { MONSTERS, STORY_CHAPTERS, TUNE, chapterFor, missionAt, NPCS, SAGA_NAMES, type StoryChapter } from "@/lib/game/constants";
 import type { GameEngine } from "@/lib/game/engine";
 import { Icon } from "./icons";
@@ -145,6 +145,15 @@ interface Step {
 
 export const TUTORIAL_HL: (string | null)[] = [null, null, null, "quest", "menu", "bar", "bar", "menu", "menu", null];
 
+let stepBase: { eng: GameEngine; step: number; base: Base } | null = null;
+
+function baseFor(eng: GameEngine, step: number): Base {
+  if (!stepBase || stepBase.eng !== eng || stepBase.step !== step) {
+    stepBase = { eng, step, base: { moved: eng.moved, talks: eng.talks, travels: eng.travels, casts: eng.casts, kills: eng.save.kills } };
+  }
+  return stepBase.base;
+}
+
 function buildSteps(eng: GameEngine, touch: boolean): Step[] {
   const dj = eng.dj;
   const name = eng.save.name;
@@ -261,7 +270,7 @@ function buildSteps(eng: GameEngine, touch: boolean): Step[] {
 }
 
 export function Tutorial({ eng, step, touch, onStep, onFinish }: { eng: GameEngine; step: number; touch: boolean; onStep: (n: number) => void; onFinish: () => void }) {
-  const steps = buildSteps(eng, touch);
+  const steps = useMemo(() => buildSteps(eng, touch), [eng, touch]);
   const st = steps[Math.min(step, steps.length - 1)];
   const last = step >= steps.length - 1;
   const base = useRef<Base>({ moved: 0, talks: 0, travels: 0, casts: 0, kills: 0 });
@@ -269,7 +278,7 @@ export function Tutorial({ eng, step, touch, onStep, onFinish }: { eng: GameEngi
   const [, force] = useState(0);
 
   useEffect(() => {
-    base.current = { moved: eng.moved, talks: eng.talks, travels: eng.travels, casts: eng.casts, kills: eng.save.kills };
+    base.current = baseFor(eng, step);
     setDone(false);
   }, [step, eng]);
 
