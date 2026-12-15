@@ -91,7 +91,7 @@ export class SpriteBank {
 
   player(look: Look, rank: Rank, dojutsu: DojutsuId = "nenhum"): Sheet {
     // Prefer the validated modular avatar. External legacy sheets remain a
-    // fallback until the complete six-layer kit is available.
+    // fallback until the complete seven-sheet modular atlas is available.
     const modular = modularPlayer(look, rank, dojutsu);
     if (modular) return modular;
     const ov = this.over.get(`player-${rank}`) ?? this.over.get("player");
