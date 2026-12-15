@@ -1,0 +1,94 @@
+import { mk, type Sheet } from "./art";
+import type { Look, Rank } from "./constants";
+
+/**
+ * Optional RGBA layer sheets. Each file is a 256x256 PNG:
+ * 4 columns (idle, walk A, walk B, action) x 4 rows
+ * (front, left, right, back), 64px per cell.
+ *
+ * Files are loaded in the fixed order below. Missing optional layers are
+ * ignored; the modular renderer is enabled only when layer-body.png exists.
+ */
+const URLS = import.meta.glob("/src/assets/sprites/modular/layer-*.png", {
+  eager: true,
+  query: "?url",
+  import: "default",
+}) as Record<string, string>;
+
+const ORDER = [
+  "body",
+  "face",
+  "eyes",
+  "clothes",
+  "hair",
+  "accessories",
+] as const;
+
+type LayerName = (typeof ORDER)[number];
+type DecodedLayer = { image: HTMLImageElement; url: string };
+
+const loaded = new Map<LayerName, DecodedLayer>();
+const cache = new Map<string, Sheet>();
+let pending: Promise<boolean> | null = null;
+
+function layerName(path: string): LayerName | null {
+  const match = path.match(/layer-([a-z]+)\\.png$/i);
+  const name = match?.[1]?.toLowerCase();
+  return ORDER.includes(name as LayerName) ? (name as LayerName) : null;
+}
+
+async function decode(url: string): Promise<HTMLImageElement | null> {
+  try {
+    const image = new Image();
+    image.src = url;
+    await image.decode();
+    if (image.naturalWidth !== 256 || image.naturalHeight !== 256) return null;
+    return image;
+  } catch {
+    return null;
+  }
+}
+
+export function loadModularKit(): Promise<boolean> {
+  pending ??= Promise.all(
+    Object.entries(URLS).map(async ([path, url]) => {
+      const name = layerName(path);
+      if (!name) return;
+      const image = await decode(url);
+      if (image) loaded.set(name, { image, url });
+    }),
+  ).then(() => {
+    cache.clear();
+    return loaded.has("body");
+  });
+  return pending;
+}
+
+export function modularKitReady(): boolean {
+  return loaded.has("body");
+}
+
+/** Returns null until a valid modular body sheet is present. */
+export function modularPlayer(_look: Look, _rank: Rank): Sheet | null {
+  const body = loaded.get("body");
+  if (!body) return null;
+
+  const key = ORDER.map((name) => loaded.get(name)?.url ?? "-").join("|");
+  const cached = cache.get(key);
+  if (cached) return cached;
+
+  const [canvas, context] = mk(256, 256);
+  context.clearRect(0, 0, 256, 256);
+  context.imageSmoothingEnabled = false;
+
+  for (const name of ORDER) {
+    const layer = loaded.get(name);
+    if (layer) context.drawImage(layer.image, 0, 0);
+  }
+
+  const sheet = { canvas, cell: 64 };
+  cache.set(key, sheet);
+  return sheet;
+}
+
+void loadModularKit();
