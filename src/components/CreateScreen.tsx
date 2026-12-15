@@ -48,7 +48,7 @@ export default function CreateScreen({ onBack, onCreated }: { onBack: () => void
     () => ({ ...look, eyeColor: dj.eye || "#2b1d12" }),
     [look, dj.eye],
   );
-  const sheet = useMemo(() => (typeof document === "undefined" ? null : modularPlayer(finalLook, "genin") ?? kitPlayer(finalLook, "genin") ?? bakeHumanoid(playerSpec(finalLook, "genin"))), [finalLook, kitOn]);
+  const sheet = useMemo(() => (typeof document === "undefined" ? null : modularPlayer(finalLook, "genin", dojutsu) ?? kitPlayer(finalLook, "genin") ?? bakeHumanoid(playerSpec(finalLook, "genin"))), [finalLook, kitOn, dojutsu]);
   const village = VILLAGES.find((v) => v.id === look.village)!;
 
   useEffect(() => {
