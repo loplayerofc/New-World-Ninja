@@ -6,8 +6,8 @@ import type { Look, Rank } from "./constants";
  * 4 columns (idle, walk A, walk B, action) x 4 rows
  * (front, left, right, back), 64px per cell.
  *
- * Files are loaded in the fixed order below. Missing optional layers are
- * ignored; the modular renderer is enabled only when all six layers exist.
+ * All base layers and all three hairstyle sheets are required. The selected
+ * hairstyle is composited as one mutually exclusive layer, never stacked.
  */
 const URLS = import.meta.glob("/src/assets/sprites/modular/layer-*.png", {
   eager: true,
@@ -20,7 +20,9 @@ const ORDER = [
   "face",
   "eyes",
   "clothes",
-  "hair",
+  "hair-short",
+  "hair-spiky",
+  "hair-long",
   "accessories",
 ] as const;
 
@@ -86,11 +88,23 @@ export function modularKitReady(): boolean {
 }
 
 /** Returns null until a valid modular body sheet is present. */
-export function modularPlayer(_look: Look, _rank: Rank): Sheet | null {
+export function modularPlayer(look: Look, rank: Rank): Sheet | null {
   const body = loaded.get("body");
   if (!body || !ORDER.every((name) => loaded.has(name))) return null;
 
-  const key = ORDER.map((name) => loaded.get(name)?.url ?? "-").join("|");
+  const hairLayer: LayerName =
+    look.hair === "curto" ? "hair-short" :
+    look.hair === "longo" ? "hair-long" : "hair-spiky";
+  const selected = ORDER.filter((name) => !name.startsWith("hair-") || name === hairLayer);
+  const key = [
+    rank,
+    look.village,
+    look.hair,
+    look.hairColor,
+    look.skin,
+    look.eyeColor,
+    ...selected.map((name) => loaded.get(name)?.url ?? "-"),
+  ].join("|");
   const cached = cache.get(key);
   if (cached) return cached;
 
@@ -98,7 +112,7 @@ export function modularPlayer(_look: Look, _rank: Rank): Sheet | null {
   context.clearRect(0, 0, 256, 256);
   context.imageSmoothingEnabled = false;
 
-  for (const name of ORDER) {
+  for (const name of selected) {
     const layer = loaded.get(name);
     if (layer) context.drawImage(layer.image, 0, 0);
   }
