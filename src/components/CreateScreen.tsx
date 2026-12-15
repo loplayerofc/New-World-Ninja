@@ -21,6 +21,7 @@ import {
 import { bakeHumanoid } from "@/lib/game/art";
 import { playerSpec } from "@/lib/game/sprites";
 import { kitPlayer, kitReady, loadKit } from "@/lib/game/kit";
+import { loadModularKit, modularPlayer } from "@/lib/game/modularKit";
 import { createCharacter } from "@/lib/client";
 import { newSave, type SaveData } from "@/lib/game/engine";
 import { Crest, ElementGlyph } from "./ui";
@@ -44,11 +45,13 @@ export default function CreateScreen({ onBack, onCreated }: { onBack: () => void
 
   const dj = DOJUTSUS[dojutsu];
   const finalLook: Look = useMemo(() => ({ ...look, eyeColor: dj.eye || look.eyeColor }), [look, dj.eye]);
-  const sheet = useMemo(() => (typeof document === "undefined" ? null : kitPlayer(finalLook, "genin") ?? bakeHumanoid(playerSpec(finalLook, "genin"))), [finalLook, kitOn]);
+  const sheet = useMemo(() => (typeof document === "undefined" ? null : modularPlayer(finalLook, "genin") ?? kitPlayer(finalLook, "genin") ?? bakeHumanoid(playerSpec(finalLook, "genin"))), [finalLook, kitOn]);
   const village = VILLAGES.find((v) => v.id === look.village)!;
 
   useEffect(() => {
-    void loadKit().then((ok) => ok && setKitOn(true));
+    void Promise.all([loadKit(), loadModularKit()]).then(([ok]) => {
+      if (ok || kitReady()) setKitOn(true);
+    });
   }, []);
   useEffect(() => {
     const t = setInterval(() => setFrame((f) => (f + 1) % 3), 420);
