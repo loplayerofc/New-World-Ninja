@@ -51,7 +51,7 @@ export default function CreateScreen({ onBack, onCreated }: { onBack: () => void
     void loadKit().then((ok) => ok && setKitOn(true));
   }, []);
   useEffect(() => {
-    const t = setInterval(() => setFrame((f) => (f === 0 ? 1 : 0)), 520);
+    const t = setInterval(() => setFrame((f) => (f + 1) % 3), 420);
     return () => clearInterval(t);
   }, []);
   useEffect(() => {
