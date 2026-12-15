@@ -114,7 +114,33 @@ export function modularPlayer(look: Look, rank: Rank): Sheet | null {
 
   for (const name of selected) {
     const layer = loaded.get(name);
-    if (layer) context.drawImage(layer.image, 0, 0);
+    if (!layer) continue;
+    if (name !== "eyes") {
+      context.drawImage(layer.image, 0, 0);
+      continue;
+    }
+
+    // The eyes sheet is an iris-only overlay (sclera/outline stay on face).
+    // Recolor it from the selected lineage while preserving alpha and shading.
+    const [, eyeContext] = mk(256, 256);
+    eyeContext.imageSmoothingEnabled = false;
+    eyeContext.drawImage(layer.image, 0, 0);
+    const pixels = eyeContext.getImageData(0, 0, 256, 256);
+    const tint = Number.parseInt(look.eyeColor.replace("#", ""), 16);
+    const tr = (tint >> 16) & 255;
+    const tg = (tint >> 8) & 255;
+    const tb = tint & 255;
+    for (let i = 0; i < pixels.data.length; i += 4) {
+      const alpha = pixels.data[i + 3];
+      if (alpha === 0) continue;
+      const luminance = (pixels.data[i] * 0.299 + pixels.data[i + 1] * 0.587 + pixels.data[i + 2] * 0.114) / 255;
+      const shade = 0.35 + luminance * 0.65;
+      pixels.data[i] = Math.round(tr * shade);
+      pixels.data[i + 1] = Math.round(tg * shade);
+      pixels.data[i + 2] = Math.round(tb * shade);
+    }
+    eyeContext.putImageData(pixels, 0, 0);
+    context.drawImage(eyeContext.canvas, 0, 0);
   }
 
   const sheet = { canvas, cell: 64 };
