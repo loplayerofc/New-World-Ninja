@@ -1,6 +1,7 @@
 import { RANKS, villageById, type Look, type MonsterId, type Rank } from "./constants";
 import { bakeBeast, bakeHumanoid, bakeLog, mk, type BeastSpec, type Cv, type HumanoidSpec, type Sheet } from "./art";
 import { kitPlayer } from "./kit";
+import { modularPlayer } from "./modularKit";
 
 export function playerSpec(look: Look, rank: Rank): HumanoidSpec {
   const v = villageById(look.village);
@@ -89,6 +90,10 @@ export class SpriteBank {
   }
 
   player(look: Look, rank: Rank): Sheet {
+    // Prefer the validated modular avatar. External legacy sheets remain a
+    // fallback until the complete six-layer kit is available.
+    const modular = modularPlayer(look, rank);
+    if (modular) return modular;
     const ov = this.over.get(`player-${rank}`) ?? this.over.get("player");
     if (ov) return ov;
     const fromKit = kitPlayer(look, rank);

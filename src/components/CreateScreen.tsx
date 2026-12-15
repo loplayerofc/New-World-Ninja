@@ -21,6 +21,7 @@ import {
 import { bakeHumanoid } from "@/lib/game/art";
 import { playerSpec } from "@/lib/game/sprites";
 import { kitPlayer, kitReady, loadKit } from "@/lib/game/kit";
+import { loadModularKit, modularKitReady, modularPlayer } from "@/lib/game/modularKit";
 import { createCharacter } from "@/lib/client";
 import { newSave, type SaveData } from "@/lib/game/engine";
 import { Crest, ElementGlyph } from "./ui";
@@ -44,11 +45,19 @@ export default function CreateScreen({ onBack, onCreated }: { onBack: () => void
 
   const dj = DOJUTSUS[dojutsu];
   const finalLook: Look = useMemo(() => ({ ...look, eyeColor: dj.eye || look.eyeColor }), [look, dj.eye]);
-  const sheet = useMemo(() => (typeof document === "undefined" ? null : kitPlayer(finalLook, "genin") ?? bakeHumanoid(playerSpec(finalLook, "genin"))), [finalLook, kitOn]);
+  const sheet = useMemo(() => (typeof document === "undefined" ? null : modularPlayer(finalLook, "genin") ?? kitPlayer(finalLook, "genin") ?? bakeHumanoid(playerSpec(finalLook, "genin"))), [finalLook, kitOn]);
   const village = VILLAGES.find((v) => v.id === look.village)!;
 
   useEffect(() => {
-    void loadKit().then((ok) => ok && setKitOn(true));
+    let active = true;
+    void Promise.all([loadKit(), loadModularKit()]).then(([kitOk, modularOk]) => {
+      if (active && (kitOk || modularOk || kitReady() || modularKitReady())) {
+        setKitOn(true);
+      }
+    });
+    return () => {
+      active = false;
+    };
   }, []);
   useEffect(() => {
     const t = setInterval(() => setFrame((f) => (f + 1) % 3), 420);
@@ -181,6 +190,22 @@ export default function CreateScreen({ onBack, onCreated }: { onBack: () => void
                       <button key={c} className={look.skin === c ? "on" : ""} style={{ background: c }} onClick={() => setLook({ ...look, skin: c })} aria-label={c} />
                     ))}
                   </div>
+                </div>
+                <div className="field">
+                  <span>Olhos naturais</span>
+                  <div className="swatches">
+                    {EYE_COLORS.map((c) => (
+                      <button
+                        key={c}
+                        className={look.eyeColor === c ? "on" : ""}
+                        style={{ background: c }}
+                        onClick={() => setLook({ ...look, eyeColor: c })}
+                        aria-label={`Cor dos olhos ${c}`}
+                        title={c}
+                      />
+                    ))}
+                  </div>
+                  <small className="hint">A linhagem ocular pode substituir esta cor ao escolher um dojutsu.</small>
                 </div>
               </div>
             )}
