@@ -1,1 +1,196 @@
-// Updated modular avatar loader is supplied in this commit.
+import { mk, type Sheet } from "./art";
+import { rankIndex, type DojutsuId, type Look, type Rank } from "./constants";
+
+/**
+ * Modular avatar atlas: 4 columns (idle, walk A, walk B, action) x 4 rows
+ * (front, left, right, back), with 64px cells on a 256px transparent canvas.
+ * Body and outfit share the same y=61 feet baseline in every cell.
+ */
+const URLS = import.meta.glob("/src/assets/sprites/modular/layer-*.png", {
+  eager: true,
+  query: "?url",
+  import: "default",
+}) as Record<string, string>;
+
+const ORDER = [
+  "body",
+  "clothes",
+  "face",
+  "eyes",
+  "hair-short",
+  "hair-spiky",
+  "hair-long",
+  "accessories",
+] as const;
+type LayerName = (typeof ORDER)[number];
+type DecodedLayer = { image: HTMLImageElement; url: string };
+
+const REQUIRED: LayerName[] = [
+  "body", "clothes", "face", "eyes", "hair-short", "hair-spiky", "hair-long",
+];
+const loaded = new Map<LayerName, DecodedLayer>();
+const eyeVariants = new Map<string, DecodedLayer>();
+const cache = new Map<string, Sheet>();
+const recolorCache = new Map<string, HTMLCanvasElement>();
+let pending: Promise<boolean> | null = null;
+
+function layerName(path: string): LayerName | null {
+  const match = path.match(/layer-([a-z_-]+)\.png$/i);
+  const raw = match?.[1]?.toLowerCase().replaceAll("_", "-");
+  const name = raw === "outfit" ? "clothes" : raw;
+  return ORDER.includes(name as LayerName) ? (name as LayerName) : null;
+}
+
+async function decode(url: string): Promise<HTMLImageElement | null> {
+  try {
+    const image = new Image();
+    image.src = url;
+    await image.decode();
+    if (image.naturalWidth !== 256 || image.naturalHeight !== 256) return null;
+
+    const [, context] = mk(256, 256);
+    context.imageSmoothingEnabled = false;
+    context.drawImage(image, 0, 0);
+    const pixels = context.getImageData(0, 0, 256, 256).data;
+    let visible = false;
+    let transparent = false;
+    for (let i = 3; i < pixels.length; i += 4) {
+      if (pixels[i] > 0) visible = true;
+      if (pixels[i] === 0) transparent = true;
+      if (visible && transparent) break;
+    }
+    return visible && transparent ? image : null;
+  } catch {
+    return null;
+  }
+}
+
+export function loadModularKit(): Promise<boolean> {
+  pending ??= Promise.all(Object.entries(URLS).map(async ([path, url]) => {
+    const variant = path.match(/layer-eyes-([a-z]+)-(\d)\.png$/i);
+    const image = await decode(url);
+    if (!image) return;
+    if (variant) {
+      eyeVariants.set(variant[1].toLowerCase() + "-" + variant[2], { image, url });
+      return;
+    }
+    const name = layerName(path);
+    if (name) loaded.set(name, { image, url });
+  })).then(() => {
+    cache.clear();
+    recolorCache.clear();
+    return REQUIRED.every((name) => loaded.has(name));
+  });
+  return pending;
+}
+
+export function modularKitReady(): boolean {
+  return REQUIRED.every((name) => loaded.has(name));
+}
+
+function parseHex(hex: string): [number, number, number] | null {
+  const value = hex.trim().replace(/^#/, "");
+  if (!/^[\da-f]{6}$/i.test(value)) return null;
+  return [parseInt(value.slice(0, 2), 16), parseInt(value.slice(2, 4), 16), parseInt(value.slice(4, 6), 16)];
+}
+
+function rgbToHsl(r: number, g: number, b: number): [number, number, number] {
+  r /= 255; g /= 255; b /= 255;
+  const max = Math.max(r, g, b), min = Math.min(r, g, b);
+  const l = (max + min) / 2;
+  if (max === min) return [0, 0, l];
+  const d = max - min;
+  const s = l > 0.5 ? d / (2 - max - min) : d / (max + min);
+  let h = max === r ? (g - b) / d + (g < b ? 6 : 0) : max === g ? (b - r) / d + 2 : (r - g) / d + 4;
+  return [h / 6, s, l];
+}
+
+function hslToRgb(h: number, s: number, l: number): [number, number, number] {
+  if (s === 0) {
+    const v = Math.round(l * 255);
+    return [v, v, v];
+  }
+  const q = l < 0.5 ? l * (1 + s) : l + s - l * s;
+  const p = 2 * l - q;
+  const hue = (t: number) => {
+    let x = t;
+    if (x < 0) x += 1;
+    if (x > 1) x -= 1;
+    if (x < 1 / 6) return p + (q - p) * 6 * x;
+    if (x < 1 / 2) return q;
+    if (x < 2 / 3) return p + (q - p) * (2 / 3 - x) * 6;
+    return p;
+  };
+  return [hue(h + 1 / 3), hue(h), hue(h - 1 / 3)].map((v) => Math.round(v * 255)) as [number, number, number];
+}
+
+/** Recolors only authored skin/hair pixels, retaining source shading and outlines. */
+function recolored(layer: DecodedLayer, color: string, kind: "skin" | "hair"): HTMLCanvasElement {
+  const key = layer.url + "|" + kind + "|" + color;
+  const cached = recolorCache.get(key);
+  if (cached) return cached;
+  const [canvas, context] = mk(256, 256);
+  context.imageSmoothingEnabled = false;
+  context.drawImage(layer.image, 0, 0);
+  const imageData = context.getImageData(0, 0, 256, 256);
+  const data = imageData.data;
+  const rgb = parseHex(color);
+  if (rgb) {
+    const [targetH, targetS] = rgbToHsl(rgb[0], rgb[1], rgb[2]);
+    for (let i = 0; i < data.length; i += 4) {
+      if (data[i + 3] === 0) continue;
+      const [h, s, l] = rgbToHsl(data[i], data[i + 1], data[i + 2]);
+      const isSkin = kind === "skin" && h > 0.015 && h < 0.12 && s > 0.18 && l > 0.22;
+      const isHair = kind === "hair" && l > 0.10 && l < 0.72;
+      if (!isSkin && !isHair) continue;
+      const [r, g, b] = hslToRgb(targetH, targetS, l);
+      data[i] = r; data[i + 1] = g; data[i + 2] = b;
+    }
+  }
+  context.putImageData(imageData, 0, 0);
+  recolorCache.set(key, canvas);
+  return canvas;
+}
+
+/** Returns null until every required modular layer is loaded and valid. */
+export function modularPlayer(look: Look, rank: Rank, dojutsu: DojutsuId = "nenhum"): Sheet | null {
+  if (!modularKitReady()) return null;
+
+  const hairLayer: LayerName = look.hair === "curto" ? "hair-short" : look.hair === "longo" ? "hair-long" : "hair-spiky";
+  const eyeStage = rankIndex(rank) + 1;
+  const eyeVariant = dojutsu === "sharingan" && rank === "jounin" ? "mangekyou-4" : dojutsu + "-" + eyeStage;
+  const selectedEyes = eyeVariants.get(eyeVariant) ?? loaded.get("eyes")!;
+  const selected = ORDER.filter((name) => !name.startsWith("hair-") || name === hairLayer);
+  const key = [
+    rank, dojutsu, eyeVariant, selectedEyes.url, look.village, look.hair, look.hairColor, look.skin,
+    ...selected.map((name) => loaded.get(name)?.url ?? "-"),
+  ].join("|");
+  const cached = cache.get(key);
+  if (cached) return cached;
+
+  const [canvas, context] = mk(256, 256);
+  context.clearRect(0, 0, 256, 256);
+  context.imageSmoothingEnabled = false;
+
+  for (const name of selected) {
+    const layer = loaded.get(name);
+    if (!layer) continue;
+    if (name === "body" || name === "face") {
+      context.drawImage(recolored(layer, look.skin, "skin"), 0, 0);
+    } else if (name === "eyes") {
+      // Natural eyes are part of the face art. Only authored lineage overlays
+      // may replace them; no free eye-color filter is applied here.
+      context.drawImage(selectedEyes.image, 0, 0);
+    } else if (name.startsWith("hair-")) {
+      context.drawImage(recolored(layer, look.hairColor, "hair"), 0, 0);
+    } else {
+      context.drawImage(layer.image, 0, 0);
+    }
+  }
+
+  const sheet = { canvas, cell: 64 };
+  cache.set(key, sheet);
+  return sheet;
+}
+
+void loadModularKit();
