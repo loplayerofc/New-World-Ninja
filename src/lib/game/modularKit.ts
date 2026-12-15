@@ -70,7 +70,7 @@ async function decode(url: string): Promise<HTMLImageElement | null> {
 export function loadModularKit(): Promise<boolean> {
   pending ??= Promise.all(
     Object.entries(URLS).map(async ([path, url]) => {
-      const variant = path.match(/layer-eyes-([a-z]+)-(\\d)\\.png$/i);
+      const variant = path.match(/layer-eyes-([a-z]+)-(\d)\.png$/i);
       const image = await decode(url);
       if (!image) return;
       if (variant) {
