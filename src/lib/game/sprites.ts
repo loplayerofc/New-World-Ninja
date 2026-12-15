@@ -1,4 +1,4 @@
-import { RANKS, villageById, type Look, type MonsterId, type Rank } from "./constants";
+import { RANKS, villageById, type DojutsuId, type Look, type MonsterId, type Rank } from "./constants";
 import { bakeBeast, bakeHumanoid, bakeLog, mk, type BeastSpec, type Cv, type HumanoidSpec, type Sheet } from "./art";
 import { kitPlayer } from "./kit";
 import { modularPlayer } from "./modularKit";
