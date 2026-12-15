@@ -110,13 +110,19 @@ function compose(look: Look, rank: Rank): Sheet {
           const o = (y * KIT_CELL + x) * 4;
           let c: Rgb | undefined;
           if (bd[i + 3] > 0) {
-            if (dir !== 0) {
+            const bodyIndex = bd[i] >> 4;
+            // The indexed base sheet reserves palette index 15 for the light eye pixels.
+            // Tint only the small frontal eye area so white outfit/metal accents stay intact.
+            if (dir === 0 && bodyIndex === 15 && y >= 19 && y <= 27 && x >= 22 && x <= 41) {
+              c = hexToRgb(look.eyeColor);
+            }
+            if (!c && dir !== 0) {
               const b = bd[i + 2] >> 4;
               const h = bd[i + 1] >> 4;
               if (band && b) c = side[b];
               else if (h) c = h >= 6 ? (long ? ext[h] : undefined) : pal.hair[h];
             }
-            c ??= pal.body[bd[i] >> 4];
+            c ??= pal.body[bodyIndex];
           }
           for (const cell of overlays) {
             const j = (y * hw + cell * KIT_CELL + x) * 4;
@@ -165,7 +171,7 @@ export function kitReady(): boolean {
 
 export function kitPlayer(look: Look, rank: Rank): Sheet | null {
   if (!kit) return null;
-  const key = `${look.hair}|${look.hairColor}|${look.skin}|${look.village}|${rank}`;
+  const key = `${look.hair}|${look.hairColor}|${look.eyeColor}|${look.skin}|${look.village}|${rank}`;
   let s = cache.get(key);
   if (!s) {
     s = compose(look, rank);
