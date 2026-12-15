@@ -35,7 +35,7 @@ const cache = new Map<string, Sheet>();
 let pending: Promise<boolean> | null = null;
 
 function layerName(path: string): LayerName | null {
-  const match = path.match(/layer-([a-z]+)\.png$/i);
+  const match = path.match(/layer-([a-z-]+)\.png$/i);
   const name = match?.[1]?.toLowerCase();
   return ORDER.includes(name as LayerName) ? (name as LayerName) : null;
 }
