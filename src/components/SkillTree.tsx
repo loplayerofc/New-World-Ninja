@@ -13,7 +13,7 @@ import {
   pointsTotal,
   rankIndex,
 } from "@/lib/game/constants";
-import { TREE, describeMods, nodeColor, type TreeNode } from "@/lib/game/skilltree";
+import { TREE, SHURIKEN_PATH, describeMods, nodeColor, type TreeNode } from "@/lib/game/skilltree";
 import type { GameEngine } from "@/lib/game/engine";
 import { ElementGlyph, FusionGlyph, PanelFrame } from "./ui";
 import { ElementIcon, Icon } from "./icons";
@@ -36,7 +36,7 @@ export function TreePanel({ eng, onClose }: { eng: GameEngine; onClose: () => vo
   const t = eng.save.tree;
   const free = pointsFree(t);
   const [tab, setTab] = useState<"tree" | "fusion">("tree");
-  const [view, setView] = useState({ x: 0, y: -40, k: 0.62 });
+  const [view, setView] = useState({ x: 0, y: 0, k: 0.39 });
   const [hover, setHover] = useState<string | null>(null);
   const [sel, setSel] = useState<string | null>(null);
   const [filter, setFilter] = useState<"todas" | "liberadas" | "disponiveis">("todas");
@@ -65,9 +65,9 @@ export function TreePanel({ eng, onClose }: { eng: GameEngine; onClose: () => vo
           const both = alloc.has(a) && alloc.has(b);
           const one = alloc.has(a) || alloc.has(b);
           const col = both ? nodeColor(A.id === "origin" ? B : A) : one ? "#9aa3c0" : "#2a3048";
-          return <line key={a + b} x1={A.x} y1={A.y} x2={B.x} y2={B.y} stroke={col} strokeWidth={both ? 3.4 : one ? 1.8 : 1.2} opacity={both ? 0.95 : one ? 0.8 : 0.55} strokeLinecap="round" />;
+          return <line key={a + b} x1={A.x} y1={A.y} x2={B.x} y2={B.y} stroke={both ? col : "#9aaaca"} strokeWidth={both ? 3.4 : one ? 1.8 : 1.2} opacity={both ? 0.95 : one ? 0.8 : 0.55} strokeLinecap="round" />;
         })}
-        {TREE.list.map((n) => {
+        {[...TREE.list].sort((a,b)=>Number(avail(a))-Number(avail(b))).map((n) => {
           const on = alloc.has(n.id);
           const av = avail(n);
           const afford = free >= n.cost;
@@ -79,6 +79,14 @@ export function TreePanel({ eng, onClose }: { eng: GameEngine; onClose: () => vo
               key={n.id}
               transform={`translate(${n.x} ${n.y})`}
               className={`tnode${on ? " on" : ""}${av ? (afford ? " avail" : " avail poor") : ""}${sel === n.id ? " sel" : ""}`}
+              role="button"
+              tabIndex={0}
+              aria-label={n.name}
+              onFocus={() => setHover(n.id)}
+              onBlur={() => setHover(null)}
+              onKeyDown={(e) => {
+                if(e.key==="Enter" || e.key===" "){e.preventDefault();e.stopPropagation();setSel(n.id);if(av&&afford)eng.allocNode(n.id);}
+              }}
               onPointerEnter={() => setHover(n.id)}
               onPointerLeave={() => setHover(null)}
               onClick={() => {
@@ -88,8 +96,8 @@ export function TreePanel({ eng, onClose }: { eng: GameEngine; onClose: () => vo
               }}
               style={{ cursor: av && afford ? "pointer" : "default" }}
             >
-              <circle r={r + 9} fill="transparent" />
-              {(on || av) && <circle r={r + 5} fill={col} opacity={on ? 0.18 : 0.1} />}
+              <circle r={r + 2} fill="transparent" />
+              {(on || av) && <circle r={r + 3} pointerEvents="none" fill={col} opacity={on ? 0.18 : 0.1} />}
               <polygon points={pts} fill={on ? col : "#141826"} fillOpacity={on ? 0.95 : 1} stroke={on ? "#fff8e0" : av ? "#ffffff" : col} strokeOpacity={on ? 0.9 : av ? 0.95 : 0.4} strokeWidth={n.kind === "keystone" ? 2.4 : 1.6} strokeLinejoin="round" />
               {n.kind === "mastery" && n.el && (
                 <g transform={`translate(${-11} ${-11})`} opacity={on ? 1 : 0.55}>
@@ -109,7 +117,7 @@ export function TreePanel({ eng, onClose }: { eng: GameEngine; onClose: () => vo
       </>
     );
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [t.nodes?.length, free, sel, view.k >= 0.7]);
+  }, [t.nodes?.join("|"), free, sel, view.k >= 0.7]);
 
   const shown = FUSIONS.filter((f) => {
     const unlocked = t.fusions.includes(f.id);
@@ -144,6 +152,7 @@ export function TreePanel({ eng, onClose }: { eng: GameEngine; onClose: () => vo
               viewBox={`0 0 ${GW} ${GH}`}
               className="stree-svg"
               onPointerDown={(e) => {
+                if ((e.target as Element).closest(".tnode")) return;
                 (e.currentTarget as SVGSVGElement).setPointerCapture(e.pointerId);
                 drag.current = { px: e.clientX, py: e.clientY, vx: view.x, vy: view.y, moved: 0 };
               }}
@@ -173,16 +182,23 @@ export function TreePanel({ eng, onClose }: { eng: GameEngine; onClose: () => vo
               </defs>
               <rect width={GW} height={GH} fill="url(#stbg)" />
               <g transform={`translate(${GW / 2 - view.x * view.k} ${GH / 2 - view.y * view.k}) scale(${view.k})`}>
-                {[1, 2, 3, 4, 5].map((i) => (
-                  <circle key={i} r={86 * i} fill="none" stroke="#1d2238" strokeWidth="1.2" strokeDasharray="3 8" />
-                ))}
+                <defs>
+                  <linearGradient id="steel" x1="0" y1="0" x2="1" y2="1"><stop stopColor="#64728c"/><stop offset=".36" stopColor="#323e55"/><stop offset="1" stopColor="#101725"/></linearGradient>
+                  <linearGradient id="edge" x2="0" y2="1"><stop stopColor="#c1cbdd"/><stop offset="1" stopColor="#35425e"/></linearGradient>
+                </defs>
+                <g opacity=".83">
+                  <path d={SHURIKEN_PATH} fill="url(#steel)" stroke="#9ba9bc" strokeWidth="8" strokeLinejoin="round"/>
+                  <path d={SHURIKEN_PATH} fill="none" stroke="#263144" strokeWidth="17" transform="scale(.95)"/>
+                  <circle r="125" fill="url(#steel)" stroke="#5a6988" strokeWidth="4"/>
+                  <circle r="42" fill="#080d19" stroke="#91a2bf" strokeWidth="7"/>
+                </g>
                 {graph}
               </g>
             </svg>
             <div className="stree-ctrl">
               <button onClick={() => zoomAt(1.2)} aria-label="Aproximar">+</button>
               <button onClick={() => zoomAt(0.83)} aria-label="Afastar">−</button>
-              <button onClick={() => setView({ x: 0, y: -40, k: 0.62 })} title="Centralizar" aria-label="Centralizar"><Icon name="shuriken" size={14} /></button>
+              <button onClick={() => setView({ x: 0, y: 0, k: 0.39 })} title="Centralizar" aria-label="Centralizar"><Icon name="shuriken" size={14} /></button>
             </div>
             <p className="stree-hint">Arraste para mover · roda do mouse para zoom · clique num nó brilhante para adquirir</p>
           </div>
@@ -223,14 +239,14 @@ export function TreePanel({ eng, onClose }: { eng: GameEngine; onClose: () => vo
               )}
             </div>
             <div className="node-info">
-              <h4>Atalhos de jutsu (2 / 3)</h4>
+              <h4>Afinidades do combo (5 / 6)</h4>
               <div className="bind-list">
                 {ELEMENTS.filter((el) => t.mastery[el] >= 1).map((el) => (
                   <div key={el} className="bind-row">
                     <ElementGlyph el={el} size={26} />
                     <b style={{ color: ELEMENT_COLOR[el] }}>{ELEMENT_LABEL[el]}</b>
                     {[0, 1].map((slot) => (
-                      <button key={slot} className={eng.save.hotbar[slot] === el ? "on" : ""} onClick={() => eng.setHotbarElement(slot as 0 | 1, el)}>{slot + 2}</button>
+                      <button key={slot} className={eng.save.hotbar[slot] === el ? "on" : ""} onClick={() => eng.setHotbarElement(slot as 0 | 1, el)}>{slot + 5}</button>
                     ))}
                   </div>
                 ))}

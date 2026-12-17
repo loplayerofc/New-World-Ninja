@@ -1,9 +1,9 @@
+import Wardrobe from "./Wardrobe";
+import { BASIC_SLOTS, COMBO_SLOTS, comboSkill, slotKey, HOTKEYS } from "@/lib/game/combo";
 import { loadClassic } from "@/lib/game/classicPlayer";
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
   ELEMENT_COLOR,
-  ELEMENT_JUTSU,
-  fusionCost,
   ELEMENT_LABEL,
   DOJUTSU_NPC_LINES,
   STORY_PROLOGUE,
@@ -23,7 +23,7 @@ import {
   type DropTable,
   type NpcDef,
 } from "@/lib/game/constants";
-import { GameEngine, EXTRA, SLOT_COUNT, type GameEvent, type LogKind, type SaveData } from "@/lib/game/engine";
+import { GameEngine, type GameEvent, type LogKind, type SaveData } from "@/lib/game/engine";
 import { World } from "@/lib/game/world";
 import { createAtlas, drawPortrait } from "@/lib/game/art";
 import { kitReady, loadKit } from "@/lib/game/kit";
@@ -39,7 +39,7 @@ import { JournalPanel, StoryModal, TUTORIAL_HL, Tutorial, chapterToStory, type S
 import { CharacterPanel, DialogBox, HelpPanel, InventoryPanel, ShopPanel, TravelPanel } from "./Panels";
 import { TreePanel } from "./SkillTree";
 
-type PanelId = "inv" | "tree" | "char" | "shop" | "travel" | "help" | "map" | "settings" | "journal" | "bot" | null;
+type PanelId = "inv" | "tree" | "char" | "shop" | "travel" | "help" | "map" | "settings" | "journal" | "bot" | "wardrobe" | null;
 interface LogLine { id: number; text: string; kind: LogKind }
 interface Toast { id: number; title: string; sub?: string; kind: string }
 
@@ -299,21 +299,14 @@ export default function GameScreen({ charId, save, onExit }: { charId: string; s
         return;
       }
       if (e.repeat && k !== " ") return;
-      const extra = EXTRA.findIndex(skill => skill.key.toLowerCase() === k);
-      if (extra >= 0 && !e.ctrlKey && !e.altKey && !e.metaKey) {
-        e.preventDefault();
-        eng.castSlot(extra + 8);
-        return;
-      }
-      if (k.length === 1 && k >= "1" && k <= "8") {
-        eng.castSlot(Number(k) - 1);
-        return;
+      if (HOTKEYS[k] !== undefined && !e.ctrlKey && !e.altKey && !e.metaKey) {
+        e.preventDefault(); eng.castSlot(HOTKEYS[k]); return;
       }
       switch (k) {
         case "f1": e.preventDefault(); eng.castSlot(3); break;
         case "f2": e.preventDefault(); eng.castSlot(4); break;
         case "tab": e.preventDefault(); eng.cycleTarget(); break;
-        case " ": e.preventDefault(); if (!eng.target) eng.cycleTarget(); else eng.castSlot(0); break;
+        case " ": e.preventDefault(); if (!eng.target) eng.cycleTarget(); else eng.castSlot(8); break;
         case "e": eng.interact(); break;
         case "h": eng.toggleAuto(); break;
         case "v": eng.castSlot(7); break;
@@ -322,6 +315,7 @@ export default function GameScreen({ charId, save, onExit }: { charId: string; s
         case "j": toggle("journal"); break;
         case "k": toggle("bot"); break;
         case "o": toggle("settings"); break;
+        case "u": toggle("wardrobe"); break;
         case "i": toggle("inv"); break;
         case "t": toggle("tree"); break;
         case "c": toggle("char"); break;
@@ -366,7 +360,7 @@ export default function GameScreen({ charId, save, onExit }: { charId: string; s
     };
     draw();
     if (!kitReady()) void loadKit().then((ok) => ok && draw());
-  }, [status, rank]);
+  }, [status, rank, eng?.save.look.hair, eng?.save.look.hairColor, eng?.save.look.accessory]);
 
   useEffect(() => {
     if (logRef.current) logRef.current.scrollTop = logRef.current.scrollHeight;
@@ -419,29 +413,19 @@ export default function GameScreen({ charId, save, onExit }: { charId: string; s
     let name = "";
     let cost = 0;
     let locked = false;
-    let key = String(i + 1);
+    const key = slotKey(i);
     let color = "#8a93a6";
     let active = false;
-    if (i >= 8) {
-      const skill = EXTRA[i-8];
-      key = skill.key;
-      name = skill.name + " · " + skill.desc + " · " + skill.cd/1000 + "s";
-      color = ELEMENT_COLOR[skill.el];
-      cost = skill.cost;
-      icon = <ElementGlyph el={skill.el} size={30} dim={false} />;
-    } else if (i === 0) { icon = <KunaiIcon size={28} />; name = "Kunai"; color = "#c8d0e0"; }
-    else if (i === 1 || i === 2) {
-      const el = s.hotbar[i - 1];
-      locked = s.tree.mastery[el] < 1;
-      icon = <ElementGlyph el={el} size={30} dim={locked} />;
-      name = ELEMENT_JUTSU[el].name;
-      cost = 14;
-      color = ELEMENT_COLOR[el];
-    } else if (i === 3 || i === 4) {
-      const f = fusionById(s.tree.equipped.ativa[i - 3]);
-      key = `${i + 1}`;
-      if (f) { icon = <FusionGlyph f={f} size={30} />; name = `${f.name}: ${f.jutsu}`; cost = fusionCost(f); color = f.color2; }
-      else { icon = <span className="slot-empty">F{i - 2}</span>; name = "Sem fusão equipada (T)"; locked = true; }
+    const skill=comboSkill(i,s.hotbar);
+    if (i===0||i===8||i===9) {
+      icon=i===0?<KunaiIcon size={28}/>:<Icon name="shuriken" size={28}/>;
+      name=i===0?"Kunai · corpo a corpo":i===8?"Throw Shuriken · distância":"Shuriken em leque · área";
+      cost=eng.slotCost(i);
+    } else if(skill){
+      const f=(i===3||i===4)?fusionById(s.tree.equipped.ativa[i-3]):undefined;
+      name=f?f.name+": "+f.jutsu:skill.name+" · "+skill.desc+" · "+skill.cd/1000+"s";
+      icon=f?<FusionGlyph f={f} size={30}/>:<ElementGlyph el={skill.el} size={30}/>;
+      cost=eng.slotCost(i);color=f?.color2??ELEMENT_COLOR[skill.el];
     } else if (i === 5) { icon = <KawarimiIcon size={28} />; name = "Kawarimi no Jutsu"; cost = 10; color = "#d8a870"; }
     else if (i === 7) {
       const d = eng.dj;
@@ -457,8 +441,10 @@ export default function GameScreen({ charId, save, onExit }: { charId: string; s
       locked = n === 0;
       color = "#e0364a";
     }
-    const rem = eng.cdRemaining(i);
-    const frac = rem > 0 ? rem / eng.cdMax[i] : 0;
+    const individual = eng.cdRemaining(i);
+    const shared = i === 6 ? 0 : Math.max(0, eng.gcdUntil - eng.now);
+    const rem = Math.max(individual, shared);
+    const frac = rem > 0 ? Math.min(1, rem / (individual >= shared ? eng.cdMax[i] : 650)) : 0;
     const noChakra = cost > 0 && s.chakra < cost;
     return (
       <button
@@ -471,6 +457,7 @@ export default function GameScreen({ charId, save, onExit }: { charId: string; s
       >
         <span className="slot-icon">{icon}</span>
         <span className="slot-key">{key}</span>
+        <span className="skill-title">{name.split(" · ")[0]}</span>
         {cost > 0 && <span className="slot-cost">{cost}</span>}
         {frac > 0 && <span className="slot-cd" style={{ height: "100%", background: `conic-gradient(rgba(4,6,12,0.78) ${frac * 360}deg, transparent 0)` }} />}
         {rem > 0 && <span className="slot-cd-t">{(rem / 1000).toFixed(rem > 9950 ? 0 : 1)}</span>}
@@ -584,7 +571,7 @@ export default function GameScreen({ charId, save, onExit }: { charId: string; s
 
           {/* ------------------------------------------------ barra de skills */}
           <div className="hud hud-bar">
-            <div className="slots">{Array.from({ length: SLOT_COUNT }, (_, i) => slotView(i))}</div>
+            <div className="combat-hud"><div><div className="skill-group-title">Técnicas básicas</div><div className="slots basic-slots">{BASIC_SLOTS.map(slotView)}</div></div><div><div className="skill-group-title">Combo elemental <strong>{eng.now<eng.comboUntil?eng.comboCount:0}/8</strong></div><div className="slots combo-slots">{COMBO_SLOTS.map(slotView)}</div></div><div><div className="skill-group-title">Suporte</div><div className="slots utility-slots">{[6,7].map(slotView)}</div></div></div>
             <div className="bar-row">
               <button className={`btn-mini${eng.autoHunt ? " on" : ""}`} onClick={() => eng.toggleAuto()}>
                 <b>H</b> Caça automática {eng.autoHunt ? "ligada" : ""}
@@ -601,6 +588,7 @@ export default function GameScreen({ charId, save, onExit }: { charId: string; s
           {/* ------------------------------------------------ menu */}
           <div className={`hud hud-menu${menuOpen ? " open" : ""}`} onClick={() => setMenuOpen(false)}>
             <button className="menu-btn menu-toggle" onClick={(e) => { e.stopPropagation(); setMenuOpen((o) => !o); }} title="Menu"><Icon name="menu" size={24} /></button>
+            <button className="menu-btn" onClick={() => setPanel(panel === "wardrobe" ? null : "wardrobe")} title="Guarda-roupa (U)"><Icon name="ninja" size={22}/><small>U</small></button>
             <button className="menu-btn" onClick={() => setPanel(panel === "inv" ? null : "inv")} title="Mochila (I)"><Icon name="bag" size={22} /><small>I</small></button>
             <button className="menu-btn" onClick={() => setPanel(panel === "tree" ? null : "tree")} title="Árvore Shuriken (T)">
               <Icon name="shuriken" size={22} /><small>T</small>
@@ -631,6 +619,7 @@ export default function GameScreen({ charId, save, onExit }: { charId: string; s
           {/* ------------------------------------------------ painéis */}
           {panel && (
             <div className="panel-layer">
+              {panel === "wardrobe" && <Wardrobe eng={eng} onClose={() => setPanel(null)} onSave={() => {void doSave();}} />}
               {panel === "inv" && <InventoryPanel eng={eng} onClose={() => setPanel(null)} shop={false} />}
               {panel === "tree" && <TreePanel eng={eng} onClose={() => setPanel(null)} />}
               {panel === "char" && spritesRef.current && <CharacterPanel eng={eng} sprites={spritesRef.current} onClose={() => setPanel(null)} />}

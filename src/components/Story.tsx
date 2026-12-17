@@ -216,7 +216,7 @@ function buildSteps(eng: GameEngine, touch: boolean): Step[] {
       hl: "bar",
       body: (
         <p>
-          {touch ? "Toque num inimigo" : <>Clique num inimigo (ou <b>Tab</b>)</>} para mirar: o <b>kunai</b> é lançado sozinho. Use os jutsus <b>2</b> e <b>3</b> (gastam chakra), <b>6</b> Kawarimi, <b>7</b> poção e <b>8</b> seu dojutsu. Se ficar difícil, aperte <b>H</b> para a caça automática.
+          {touch ? "Toque num inimigo" : <>Clique num inimigo (ou <b>Tab</b>)</>} para mirar: a shuriken é lançada automaticamente. Use <b>5–0, R e F</b> para o combo elemental, <b>4</b> Kawarimi, <b>G</b> poção e <b>V</b> dojutsu. Se ficar difícil, aperte <b>H</b> para a caça automática.
         </p>
       ),
       goal: "Derrote um inimigo",
@@ -229,7 +229,7 @@ function buildSteps(eng: GameEngine, touch: boolean): Step[] {
       body: (
         <ul>
           <li><b>Chakra</b> (barra azul) paga os jutsus e regenera com o tempo. <b>Vida</b> (vermelha) regenera fora de combate.</li>
-          <li>Slot <b>8</b>: <b>{dj.active.name}</b> — {dj.active.desc}</li>
+          <li>Tecla <b>V</b>: <b>{dj.active.name}</b> — {dj.active.desc}</li>
           <li><b>Shunshin</b> (Shift/Q): avanço rápido com esquiva. Inimigos <b>★ Elite</b> dão loot raro.</li>
         </ul>
       ),

@@ -533,7 +533,12 @@ export class Renderer {
         ctx.drawImage(shot, index * cell, 0, cell, cell, Math.round(x-size/2), Math.round(y-size/2), size, size);
         continue;
       }
-      if (pr.kind === "kunai") {
+      if (pr.kind === "shuriken") {
+        ctx.save();ctx.translate(x,y);ctx.rotate(this.eng.now/65);ctx.scale(sc,sc);
+        ctx.beginPath();
+        for(let i=0;i<8;i++){const a=i*Math.PI/4,r=i%2?2.3:8;const dx=Math.cos(a)*r,dy=Math.sin(a)*r;if(i===0)ctx.moveTo(dx,dy);else ctx.lineTo(dx,dy);}
+        ctx.closePath();ctx.fillStyle="#c6d5e8";ctx.fill();ctx.strokeStyle="#2b3349";ctx.lineWidth=1;ctx.stroke();ctx.restore();
+      } else if (pr.kind === "kunai") {
         const a = Math.atan2(pr.ty - pr.y, pr.tx - pr.x);
         ctx.save();
         ctx.translate(x, y);
@@ -1255,7 +1260,7 @@ export class Renderer {
     }
     // jogador
     const pp = eng.renderPos(eng.p);
-    this.label(ctx, eng.save.name, sxf(pp.x + 0.5), syf(pp.y) - 3 * sc, "#ffffff", fs);
+    this.label(ctx, eng.save.name, sxf(pp.x + 0.5), syf(pp.y+1) - ((this.sprites.player(eng.save.look, eng.save.rank, eng.save.dojutsu ?? "nenhum").drawSize ?? CELL)+3)*sc, "#ffffff", fs);
     const w = 32 * sc;
     this.bar(ctx, sxf(pp.x + 0.5) - w / 2, syf(pp.y) - 2 * sc + 3, w, 3.2 * sc, eng.save.hp / eng.stats.hpMax, "#49d36a");
     void T;

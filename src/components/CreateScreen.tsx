@@ -307,7 +307,7 @@ export default function CreateScreen({ onBack, onCreated }: { onBack: () => void
                     <ol>{dj.stages.map((stage) => <li key={stage}>{stage}</li>)}</ol>
                     <small>O dojutsu evolui em Genin, Chunin e Jonin. Kage mantém o estágio máximo.</small>
                   </section>
-                  <p className="active-skill"><b>Tecla 8 — {dj.active.name}</b></p>
+                  <p className="active-skill"><b>Tecla V — {dj.active.name}</b></p>
                 </div>}
               </div>
             )}

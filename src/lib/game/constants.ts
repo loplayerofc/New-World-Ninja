@@ -447,6 +447,8 @@ export const SKIN_TONES = ["#f6d2b0", "#e8b98a", "#c98f5f", "#9a6a43", "#6b4429"
 
 export interface Look {
   sprite?: "classic";
+  wardrobe?: import("./combo").Accessory[];
+  accessory?: import("./combo").Accessory;
   village: VillageId;
   hair: HairStyle;
   hairColor: string;

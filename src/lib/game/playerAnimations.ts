@@ -310,7 +310,7 @@ function bakeAnimationClip(base: Sheet, definition: ClipDefinition): AnimationCl
   }
 
   return {
-    sheet: { canvas, cell, drawSize: 32 },
+    sheet: { canvas, cell, drawSize: base.drawSize ?? 32 },
     frames: definition.frames,
     fps: definition.fps,
     loop: definition.loop,

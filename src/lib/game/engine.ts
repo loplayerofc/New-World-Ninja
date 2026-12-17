@@ -1,3 +1,4 @@
+import { comboSkill, COMBO_SLOTS, ACCESSORIES, type Accessory } from "./combo";
 import {
   ELEMENTS,
   DEFAULT_BOT,
@@ -181,7 +182,7 @@ export interface Npc extends Mover {
   def: NpcDef;
 }
 
-export type ProjKind = "kunai" | "fire" | "water" | "earth" | "fusion";
+export type ProjKind = "shuriken" | "kunai" | "fire" | "water" | "earth" | "fusion";
 export interface Proj {
   kind: ProjKind;
   x: number;
@@ -227,13 +228,7 @@ export interface TravelDest {
   r?: number;
 }
 
-export const EXTRA = [
-  {key:"9", name:"Projétil de pedra", desc:"Impacto em um alvo a até 8 casas", cost:16, cd:4800, el:"terra"},
-  {key:"0", name:"Pulso de chakra", desc:"Atinge inimigos a até 2 casas", cost:22, cd:7000, el:"yin"},
-  {key:"R", name:"Palma medicinal", desc:"Recupera 20% da vida máxima", cost:24, cd:15000, el:"yang"},
-  {key:"F", name:"Arco elétrico", desc:"Até três inimigos a até 6 casas", cost:28, cd:9500, el:"raio"},
-] as const;
-export const SLOT_COUNT = 8 + EXTRA.length;
+export const SLOT_COUNT = 14;
 const STEP_MS = 140;
 const RANGE = 6;
 const DAY_MS = 20 * 60 * 1000;
@@ -257,6 +252,10 @@ export class GameEngine {
   cdEnd: number[] = new Array(SLOT_COUNT).fill(0);
   cdMax: number[] = new Array(SLOT_COUNT).fill(1);
   gcdUntil = 0;
+  comboCount = 0;
+  comboUntil = 0;
+  private comboTarget = -1;
+  private comboLast = -1;
   shake = 0;
   stats: Stats = { atk: 10, hpMax: 100, chakraMax: 100 };
   travelDests: TravelDest[] = [];
@@ -437,7 +436,7 @@ export class GameEngine {
         best = sp;
       }
     }
-    if (best) dests.push({ id: "arredores", label: "Arredores de Konoha", hint: "Ratos e lobos · nível 1-8", x: best.x, y: best.y, group: "Continente de Konoha", kind: "zona", lv: [1, 8], mobs: ["mouse", "wolf"], r: 45 });
+    if (best) dests.push({ id: "arredores", label: "Arredores de Konoha", hint: "Ratos e lobos · nível 1-8", x: this.world.hunts.get("arredores")?.x??best.x, y: this.world.hunts.get("arredores")?.y??best.y, group: "Continente de Konoha", kind: "zona", lv: [1, 8], mobs: ["mouse", "wolf"], r: 45 });
     for (const l of this.world.locs) {
       // zonas de caça: pousa dentro do acampamento mais próximo do centro (há monstros por perto)
       let lx = l.x;
@@ -464,6 +463,8 @@ export class GameEngine {
           }
         }
       }
+      const camp = this.world.hunts.get(l.id);
+      if(camp){lx=camp.x;ly=camp.y;}
       dests.push({
         id: l.id,
         label: l.name,
@@ -472,7 +473,7 @@ export class GameEngine {
         y: ly,
         group: l.region,
         kind: l.kind,
-        lv: l.kind === "zona" ? l.lv : undefined,
+        lv: l.lv,
         crest: l.crest,
         major: l.major,
         mobs: l.kind === "zona" ? l.mobs.map(([m]) => m) : undefined,
@@ -830,8 +831,8 @@ export class GameEngine {
       }
     }
     // ataque automático
-    if (this.target && !this.target.dying && dist(this.target, p) <= RANGE && this.now >= this.cdEnd[0] && this.now >= this.gcdUntil) {
-      this.castSlot(0);
+    if (this.target && !this.target.dying && dist(this.target, p) <= RANGE && this.now >= this.cdEnd[dist(this.target,p)<=1?0:8] && this.now >= this.gcdUntil) {
+      this.castSlot(dist(this.target!, p)<=1?0:8);
     }
   }
 
@@ -850,7 +851,8 @@ export class GameEngine {
   // ------------------------------------------------------------------ monstros
   private manageSpawns() {
     const p = this.p;
-    const ACT = 30;
+    const ACT = 34;
+    let budget = 3;
     // despawn longe
     for (const m of this.monsters) {
       if (m.dying === 0 && dist(m, p) > ACT + 12) {
@@ -863,12 +865,17 @@ export class GameEngine {
     this.monsters = this.monsters.filter((m) => m.dying !== -1 && !(m.dying > 0 && this.now - m.dying > 700));
     if (this.target && !this.monsters.includes(this.target)) this.target = null;
     // spawn perto
-    for (const s of this.world.spawns) {
+    for (const s of this.world.spawns.filter(s=>dist(s,p)<=ACT).sort((a,b)=>dist(a,p)-dist(b,p))) {
+      if (budget<=0) break;
       if (s.alive || this.now < s.respawnAt) continue;
       const d = dist(s, p);
       if (d > ACT || d < (s.camp ? 3 : 5)) continue;
-      if (this.occupied(s.x, s.y)) continue;
-      const def = MONSTERS[s.type];
+      if (this.occupied(s.x, s.y) || this.monsters.some(m=>!m.dying && dist(m,s)<3)) continue;
+      const base=MONSTERS[s.type];
+      const lv=this.world.locs.find(l=>l.id===s.regionId)?.lv[0]??this.world.locationAt(s.x,s.y)?.lv[0]??8;
+      const tier=Math.max(.82,Math.min(2.3,.8+lv*.045));
+      const def={...base,hp:Math.round(base.hp*tier),atk:Math.round(base.atk*Math.sqrt(tier)*.85),xp:Math.round(base.xp*tier)};
+      budget--;
       // ~6% dos inimigos (exceto ratos) nascem como ELITE: mais vida, mais dano, muito mais recompensa
       const elite = def.id !== "mouse" && Math.random() < 0.06 && !this.monsters.some((q) => q.elite && !q.dying);
       const hpMax = elite ? Math.round(def.hp * 2.6) : def.hp;
@@ -894,14 +901,14 @@ export class GameEngine {
       const moving = this.now < m.t0 + m.dur;
       const inside = (x:number,y:number) => this.world.campAt(x,y) === m.spawn.camp;
       const crowded = m.spawn.camp && !m.aggro && m !== this.target && this.monsters.filter(o=>o.spawn.camp===m.spawn.camp && o.aggro && !o.dying).length >= 2;
-      const sees = !crowded && inside(p.x,p.y) && !p.dead && (d <= m.def.sight || (m.aggro && d <= m.def.sight + 8));
+      const sees = !crowded && !this.world.isUrban(p.x,p.y) && this.world.locationAt(p.x,p.y)?.kind!=="vila" && dist(m,m.home)<12 && inside(p.x,p.y) && !p.dead && (d <= m.def.sight || (m.aggro && d <= m.def.sight + 8));
       if (sees) {
         m.aggro = true;
         if (d <= 1) {
           this.faceTo(m, p.x, p.y);
           if (this.now >= m.nextAtk && !moving) this.monsterAttack(m);
         } else if (!moving && this.now >= m.nextMove) {
-          const path = this.world.findPath(m.x, m.y, p.x, p.y, 16, (x, y) => !inside(x,y) || this.occupied(x, y, m), 1);
+          const path = this.world.findPath(m.x, m.y, p.x, p.y, 16, (x, y) => !inside(x,y) || dist({x,y},m.home)>12 || this.world.isUrban(x,y) || this.world.locationAt(x,y)?.kind==="vila" || this.occupied(x, y, m), 1);
           if (path && path.length) {
             const n = path[0];
             this.faceTo(m, n.x, n.y);
@@ -1064,7 +1071,7 @@ export class GameEngine {
     m.dying = this.now;
     m.hp = 0;
     m.spawn.alive = false;
-    m.spawn.respawnAt = this.now + (m.spawn.camp ? 4200 + Math.random()*1800 : 6500 + Math.random()*3500);
+    m.spawn.respawnAt = this.now + (m.spawn.camp ? 6500 + Math.random()*2500 : 9500 + Math.random()*5500);
     const rp = this.renderPos(m);
     this.poof(rp.x + 0.5, rp.y + 0.5);
     const s = this.save;
@@ -1242,16 +1249,24 @@ export class GameEngine {
   fusionAt(slot: number): Fusion | undefined {
     return fusionById(this.save.tree.equipped.ativa[slot - 3]);
   }
-  slotCost(i: number): number {
-    if (i >= 8) return EXTRA[i-8]?.cost ?? 0;
-    if (i === 1 || i === 2) return 14;
-    if (i === 3 || i === 4) {
-      const f = this.fusionAt(i);
-      return f ? Math.round(fusionCost(f) * (1 + (this.mods.fusionCost ?? 0))) : 36;
+  accessory(id: Accessory | null): boolean {
+    const look=this.save.look;
+    if(id===null){delete look.accessory;this.emit({t:"look"});return true;}
+    const item=ACCESSORIES.find(a=>a.id===id);
+    if(!item)return false;
+    look.wardrobe ??= [];
+    if(!look.wardrobe.includes(id)){
+      if(this.save.ryo<item.cost)return false;
+      this.save.ryo-=item.cost;look.wardrobe.push(id);
     }
+    look.accessory=id;this.emit({t:"look"});return true;
+  }
+  slotCost(i: number): number {
     if (i === 5) return 10;
     if (i === 7) return this.dj.active.cost;
-    return 0;
+    if (i === 9) return 5;
+    if ((i===3||i===4) && this.fusionAt(i)) return Math.round(fusionCost(this.fusionAt(i)!) * (1 + (this.mods.fusionCost ?? 0)));
+    return comboSkill(i,this.save.hotbar)?.cost ?? 0;
   }
 
   castSlot(i: number): boolean {
@@ -1263,93 +1278,43 @@ export class GameEngine {
   private castSlotInner(i: number): boolean {
     const s = this.save;
     const p = this.p;
-    if (p.dead) return false;
+    if (p.dead || !Number.isInteger(i) || i<0 || i>=SLOT_COUNT) return false;
     if (i === 6) return this.usePotion();
-    if (this.now < this.gcdUntil && i !== 0) return false;
+    if (this.now < this.gcdUntil) return false;
     if (this.now < this.cdEnd[i]) return false;
     const cost = this.slotCost(i);
-    if (i >= 8) {
-      const skill = EXTRA[i-8];
-      if (!skill || s.chakra < cost) return false;
-      const range = i === 9 ? 2 : 6;
-      const nearby = this.monsters.filter(m => !m.dying && dist(m,p) <= range)
-        .sort((a,b) => dist(a,p)-dist(b,p));
-      const t = i === 8 ? this.findTarget(8) : null;
-      if (i === 10 ? s.hp >= this.stats.hpMax : i === 8 ? !t : !nearby.length) {
-        this.log(i === 10 ? "Vida cheia." : "Sem inimigos ao alcance.", "system");
-        return false;
-      }
-      s.chakra -= cost;
-      this.setCd(i, skill.cd);
-      p.lastCombat = this.now;
-      p.castUntil = this.now + 320;
-      this.playPlayerAnimation((["skill10","skill11","buff","skill12"] as const)[i-8], 520);
-      this.log(skill.name + "!", "combat");
-      const x = p.x + .5, y = p.y + .5;
-      if (i === 8 && t) {
-        this.faceTo(p,t.x,t.y);
-        this.launch("earth",t,t.x+.5,t.y+.5,12,"#cfaa72","#815334",()=>{
-          if (t.dying || !this.monsters.includes(t)) return;
-          this.fx.push({k:"spike",x:t.x+.5,y:t.y+.5,color:"#cfaa72",t0:this.now,dur:500});
-          this.hitMonster(t,1.65);
-        });
-      } else if (i === 9) {
-        this.explosion(x,y,"#b48aff","#8265ce",2,"fusion");
-        for (const m of nearby) this.hitMonster(m,1.1);
-      } else if (i === 10) {
-        s.hp = Math.min(this.stats.hpMax,s.hp + Math.ceil(this.stats.hpMax*.2));
-        this.fx.push({k:"ring",clip:"heal",x,y,r:1,color:"#77ffb0",t0:this.now,dur:640});
-      } else {
-        for (const m of nearby.slice(0,3)) {
-          this.fx.push({k:"bolt",pts:[[x,y],[m.x+.5,m.y+.5]],color:"#96dcff",t0:this.now,dur:380});
-          this.hitMonster(m,1.3);
-        }
-      }
-      return true;
-    }
-
-    if (i === 0) {
-      const t = this.findTarget(RANGE);
-      if (!t) return false;
-      this.faceTo(p, t.x, t.y);
-      p.castUntil = this.now + 220;
-      this.playPlayerAnimation("attack", 310);
-      this.setCd(0, 850);
-      this.gcdUntil = 0;
+    if (i===0 || i===8 || i===9) {
+      const t=this.findTarget(i===0?1:i===8?8:3);
+      if(!t || s.chakra<cost)return false;
+      s.chakra-=cost;
+      this.faceTo(p,t.x,t.y);p.castUntil=this.now+280;p.lastCombat=this.now;
+      this.playPlayerAnimation("attack",310);
+      this.setCd(i,i===0?850:i===8?1700:3200);
       this.sfx("kunai");
-      const rp = this.renderPos(t);
-      this.launch("kunai", t, rp.x + 0.5, rp.y + 0.5, 15, "#d8dde8", "#8a93a6", () => {
-        if (!t.dying) this.hitMonster(t, 1);
+      const rp=this.renderPos(t);
+      this.launch(i===0?"kunai":"shuriken",t,rp.x+.5,rp.y+.5,15,"#d8dde8","#8a93a6",()=>{
+        if(!t.dying)this.hitMonster(t,i===0?1:i===8?1.1:1.35);
+        if(i===9)for(const m of this.monsters)if(m!==t&&!m.dying&&dist(m,t)<=1)this.hitMonster(m,.65);
       });
       return true;
     }
-
-    if (i === 1 || i === 2) {
-      const el = s.hotbar[i - 1];
-      const mast = s.tree.mastery[el];
-      if (mast < 1) {
-        this.log(`${ELEMENT_LABEL[el]} ainda não foi aprendido (Árvore Shuriken, T).`, "system");
-        return false;
-      }
-      if (s.chakra < cost) {
-        this.log("Chakra insuficiente.", "system");
-        return false;
-      }
-      const mult = (2.2 + 0.5 * (mast - 1)) * (1 + (this.mods.el?.[el] ?? 0));
-      return this.castElement(i, el, mult, cost);
-    }
-
-    if (i === 3 || i === 4) {
-      const f = this.fusionAt(i);
-      if (!f) {
-        this.log("Nenhuma fusão equipada. Abra a Árvore Shuriken (T).", "system");
-        return false;
-      }
-      if (s.chakra < cost) {
-        this.log("Chakra insuficiente.", "system");
-        return false;
-      }
-      return this.castFusion(i, f, cost);
+    const skill=comboSkill(i,s.hotbar);
+    if(skill){
+      const t=this.findTarget(8);
+      if(!t || s.chakra<cost)return false;
+      const mastery=s.tree.mastery[skill.el]??0;
+      const count=this.now<this.comboUntil&&this.comboTarget===t.uid&&this.comboLast!==i?Math.min(8,this.comboCount+1):1;
+      const mult=skill.mult*(1+.15*mastery)*(1+(this.mods.el?.[skill.el]??0))*(1+.05*(count-1));
+      const f=(i===3||i===4)?this.fusionAt(i):undefined;
+      const ok=f?this.castFusion(i,f,cost):this.castElement(i,skill.el,mult,cost,skill.cd,skill.name);
+      if(ok){
+        if(!f && skill.stage>=2){
+          const col=ELEMENT_COLOR[skill.el];
+          this.fx.push({k:"ring",x:t.x+.5,y:t.y+.5,r:skill.stage===3?2.2:1.4,color:col,t0:this.now,dur:520});
+          for(const near of this.monsters) if(near!==t && !near.dying && dist(t,near)<=skill.stage-1) this.hitMonster(near,mult*.32,col);
+        }
+        this.comboCount=count;this.comboUntil=this.now+4500;this.comboTarget=t.uid;this.comboLast=i;this.gcdUntil=this.now+650;}
+      return ok;
     }
 
     if (i === 5) {
@@ -1363,7 +1328,7 @@ export class GameEngine {
     return false;
   }
 
-  private castElement(slot: number, el: Element, mult: number, cost: number): boolean {
+  private castElement(slot: number, el: Element, mult: number, cost: number, cooldown=3200, name=ELEMENT_JUTSU[el].name): boolean {
     const s = this.save;
     const p = this.p;
     const needsTarget = el !== "vento";
@@ -1373,14 +1338,14 @@ export class GameEngine {
       return false;
     }
     s.chakra -= cost;
-    this.setCd(slot, 3200);
+    this.setCd(slot, cooldown);
     p.castUntil = this.now + 380;
     this.playPlayerAnimation(`skill${ELEMENTS.indexOf(el) + 1}` as PlayerAnimation, 520);
     p.lastCombat = this.now;
     const col = ELEMENT_COLOR[el];
     if (t) this.faceTo(p, t.x, t.y);
     const prp = this.renderPos(p);
-    this.log(`${ELEMENT_JUTSU[el].name}!`, "combat");
+    this.log(`${name}!`, "combat");
 
     if (el === "fogo" && t) {
       this.sfx("fire");
@@ -2066,17 +2031,12 @@ export class GameEngine {
         const groupN = this.monsters.filter(
           (m) => !m.dying && m.spawn.regionId === regionId && this.world.huntRegionAt(m.x, m.y) === regionId && dist(m, t) <= 2,
         ).length;
-        const SLOT: Record<string, number> = { f1: 3, f2: 4, e1: 1, e2: 2 };
-        for (const key of c.order) {
-          const slot = SLOT[key];
-          if (slot == null) continue;
-          if (this.now < this.cdEnd[slot] || this.now < this.gcdUntil) continue;
-          if (s.chakra - this.slotCost(slot) < reserve) continue;
-          if (slot === 3 || slot === 4) {
-            if (!this.fusionAt(slot) || c.fusion === "off") continue;
-            if (c.fusion === "group" && !(groupN >= 2 || t.elite || d <= 2)) continue;
-          } else if ((s.tree.mastery[s.hotbar[slot - 1]] ?? 0) < 1) continue;
-          if (this.castSlot(slot)) break;
+        const preferred: Record<string,number>={f1:3,f2:4,e1:1,e2:2};
+        const order=[...c.order.map(k=>preferred[k]).filter(slot=>slot!==3&&slot!==4||this.fusionAt(slot)),...COMBO_SLOTS];
+        for(const slot of [...new Set(order)]){
+          if(slot==null || this.now<this.cdEnd[slot] || this.now<this.gcdUntil || s.chakra-this.slotCost(slot)<reserve)continue;
+          if((slot===3||slot===4)&&this.fusionAt(slot)&&(c.fusion==="off"||c.fusion==="group"&&!(groupN>=2||t.elite||d<=2)))continue;
+          if(this.castSlot(slot))break;
         }
         // dojutsu / linhagem
         if (this.now >= this.cdEnd[7] && this.now >= this.gcdUntil && !this.djActive) {
