@@ -518,6 +518,15 @@ export class Renderer {
     for (const pr of this.eng.projs) {
       const x = sxf(pr.x);
       const y = syf(pr.y);
+      const shot = this.sprites.effect("shot-" + pr.kind);
+      if (shot && shot.naturalWidth === shot.naturalHeight * 8) {
+        const angle = Math.atan2(pr.ty - pr.y, pr.tx - pr.x);
+        const index = (Math.round(angle * 4 / Math.PI) + 8) % 8;
+        const cell = shot.naturalHeight;
+        const size = (pr.kind === "fire" ? 44 : 32) * sc;
+        ctx.drawImage(shot, index * cell, 0, cell, cell, Math.round(x-size/2), Math.round(y-size/2), size, size);
+        continue;
+      }
       if (pr.kind === "kunai") {
         const a = Math.atan2(pr.ty - pr.y, pr.tx - pr.x);
         ctx.save();
@@ -570,6 +579,16 @@ export class Renderer {
   }
 
   private drawOneFx(ctx: CanvasRenderingContext2D, f: Fx, t: number, sxf: (v: number) => number, syf: (v: number) => number, T: number, sc: number) {
+    const play = (key: string, x: number, y: number, size: number, progress = t) => {
+      const img = this.sprites.effect(key);
+      if (!img || progress > 1) return false;
+      const cell = img.naturalHeight;
+      const n = img.naturalWidth / cell;
+      const frame = Math.min(n - 1, Math.floor(progress * n));
+      const side = size * sc;
+      ctx.drawImage(img, frame * cell, 0, cell, cell, Math.round(x-side/2), Math.round(y-side/2), side, side);
+      return true;
+    };
     switch (f.k) {
       case "p": {
         const age = t * f.dur * 0.001;
@@ -592,6 +611,7 @@ export class Renderer {
         break;
       }
       case "ring": {
+        if (f.clip) play(f.clip, sxf(f.x), syf(f.y), Math.min(132, Math.max(48, f.r * 44)));
         const x = sxf(f.x);
         const y = syf(f.y);
         ctx.strokeStyle = f.color;
@@ -604,6 +624,8 @@ export class Renderer {
         break;
       }
       case "bolt": {
+        const end = f.pts[f.pts.length-1];
+        if (end) play("bolt", sxf(end[0]), syf(end[1]), 96);
         ctx.save();
         ctx.globalAlpha = 1 - t;
         ctx.globalCompositeOperation = "lighter";
@@ -651,6 +673,7 @@ export class Renderer {
         break;
       }
       case "log": {
+        play("smoke", sxf(f.x), syf(f.y), 52, t * f.dur / 560);
         const alpha = t > 0.85 ? (1 - t) / 0.15 : 1;
         ctx.globalAlpha = alpha;
         ctx.drawImage(this.sprites.substitutionLog(), Math.round(sxf(f.x) - (CELL * sc) / 2), Math.round(syf(f.y + 0.5) - 29 * sc), CELL * sc, CELL * sc);
@@ -660,6 +683,7 @@ export class Renderer {
       case "slash": {
         const v: [number, number][] = [[0, 1], [-1, 0], [1, 0], [0, -1]];
         const [dx, dy] = v[f.dir];
+        if (play("wind", sxf(f.x + dx*t*3.2), syf(f.y + dy*t*3.2), 74)) break;
         ctx.save();
         ctx.globalCompositeOperation = "lighter";
         for (let i = 0; i < 3; i++) {

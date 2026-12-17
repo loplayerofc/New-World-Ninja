@@ -159,6 +159,19 @@ def export(pack, mappings, root, png=False):
         folder=dest/"effects"
         folder.mkdir(parents=True,exist_ok=True)
         save("effects",key,pack.effect_sheet(ident),folder/f"{key}.png")
+    for key, ident in mappings.get("missiles", {}).items():
+        w,h,_,x,y,*_ = pack.records["missile"][ident]
+        if (x,y)!=(3,3) or not key.isalnum():
+            raise ValueError(f"Invalid directional missile {key}")
+        cell=max(w,h)*32
+        strip=Image.new("RGBA",(cell*8,cell))
+        for i,(dx,dy) in enumerate(((2,1),(2,2),(1,2),(0,2),(0,1),(0,0),(1,0),(2,0))):
+            im=pack.frame("missile",ident,direction=dx,py=dy)
+            if not im.getbbox():
+                raise ValueError(f"Missing direction in {key}")
+            im=im.crop(im.getbbox())
+            strip.alpha_composite(im,(cell*i+(cell-im.width)//2,(cell-im.height)//2))
+        save("effects","shot-"+key,strip,dest/"effects"/f"shot-{key}.png")
     for category, data in bundle.items():
         (dest/f"wonsr-{category}.json").write_text(json.dumps(data,separators=(",",":"))+"\n",encoding="utf-8")
 
