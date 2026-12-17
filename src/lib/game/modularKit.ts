@@ -49,6 +49,8 @@ async function decode(url: string): Promise<HTMLImageElement | null> {
     await image.decode();
     if (image.naturalWidth !== 256 || image.naturalHeight !== 256) return null;
 
+    // Reject flattened/checkerboard exports: every modular layer must contain
+    // real transparent pixels as well as visible pixels.
     const [, context] = mk(256, 256);
     context.imageSmoothingEnabled = false;
     context.drawImage(image, 0, 0);

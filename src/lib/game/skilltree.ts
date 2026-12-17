@@ -9,7 +9,7 @@ import { ELEMENTS, ELEMENT_COLOR, ELEMENT_LABEL, STAGE_LABEL, type Element } fro
 
 export type StatKey =
   | "atkP" | "hpP" | "chakraP" | "critP" | "dodge" | "regenHp" | "regenCk" | "cdr" | "xpP" | "dropP"
-  | "dr" | "potionP" | "healP" | "fusionP" | "fusionCost" | "djDur" | "combo";
+  | "dr" | "potionP" | "healP" | "fusionP" | "fusionCost" | "djDur";
 export type Mods = Partial<Record<StatKey, number>> & { el?: Partial<Record<Element, number>> };
 export type NodeKind = "origin" | "mastery" | "small" | "notable" | "keystone" | "special";
 
@@ -44,7 +44,6 @@ export const STAT_LABEL: Record<StatKey, { label: string; unit?: "s" }> = {
   fusionP: { label: "Dano de fusões" },
   fusionCost: { label: "Custo de chakra das fusões" },
   djDur: { label: "Duração do dojutsu", unit: "s" },
-  combo: { label: "Janela de combo", unit: "s" },
 };
 
 // tetos dos bônus vindos da árvore
@@ -59,7 +58,6 @@ export const CAPS: Partial<Record<StatKey, [number, number]>> = {
   regenHp: [-0.5, 2],
   regenCk: [-0.5, 2],
   djDur: [0, 12],
-  combo: [0, 8],
 };
 
 export function describeMods(m: Mods): string[] {
@@ -134,7 +132,7 @@ const RING: [{ a: Mods; b: Mods }, { a: Mods; b: Mods }, { a: Mods; b: Mods }] =
 const SPECIAL: { name: string; mods: Mods; desc: string }[] = [
   { name: "Maestria das Fusões", mods: { fusionP: 0.1 }, desc: "Fusões Kekkei Genkai e Tōta causam mais dano." },
   { name: "Economia de Chakra", mods: { fusionCost: -0.1 }, desc: "Fusões custam menos chakra." },
-  { name: "Ritmo do Combo", mods: { combo: 2 }, desc: "A janela de combo dura mais." },
+  { name: "Fôlego Shinobi", mods: { regenCk: 0.08 }, desc: "Recupera chakra um pouco mais rápido." },
   { name: "Olhar Aguçado", mods: { djDur: 3 }, desc: "Seu dojutsu/linhagem fica ativo por mais tempo." },
   { name: "Colecionador", mods: { dropP: 0.08 }, desc: "Mais chance de loot." },
   { name: "Equilíbrio Perfeito", mods: { atkP: 0.03, hpP: 0.03 }, desc: "Corpo e espírito em harmonia." },

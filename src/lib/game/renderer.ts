@@ -2,6 +2,7 @@ import { missionAt } from "./constants";
 import { CELL, TREE_H, TREE_W, TS, mk, type Atlas, type Cv, type Sheet } from "./art";
 import type { Fx, GameEngine, Npc } from "./engine";
 import type { SpriteBank } from "./sprites";
+import { animationFrame, type PlayerAnimation } from "./playerAnimations";
 import { FAM, SOL, URBAN, hash2 } from "./world";
 
 
@@ -374,6 +375,7 @@ export class Renderer {
       alpha = 1,
       flash = false,
       lift = 0,
+      sourceRow = dir,
     ) => {
       const cx = sxf(wx + 0.5);
       const feet = syf(wy + 1) + 1 * sc;
@@ -382,16 +384,16 @@ export class Renderer {
       ctx.beginPath();
       ctx.ellipse(cx, feet - 2 * sc, 9 * sc, 3.6 * sc, 0, 0, Math.PI * 2);
       ctx.fill();
-      const dw = CELL * sc;
+      const dw = (sheet.drawSize ?? CELL) * sc;
       const cs = sheet.cell;
       const dx = Math.round(cx - dw / 2);
       const dy = Math.round(feet - 31 * sc - lift);
       ctx.globalAlpha = alpha;
-      ctx.drawImage(sheet.canvas, frame * cs, dir * cs, cs, cs, dx, dy, dw, dw);
+      ctx.drawImage(sheet.canvas, frame * cs, sourceRow * cs, cs, cs, dx, dy, dw, dw);
       if (flash) {
         ctx.globalCompositeOperation = "lighter";
         ctx.globalAlpha = 0.65 * alpha;
-        ctx.drawImage(sheet.canvas, frame * cs, dir * cs, cs, cs, dx, dy, dw, dw);
+        ctx.drawImage(sheet.canvas, frame * cs, sourceRow * cs, cs, cs, dx, dy, dw, dw);
         ctx.globalCompositeOperation = "source-over";
       }
       ctx.globalAlpha = 1;
@@ -448,24 +450,52 @@ export class Renderer {
         },
       });
     }
-    // jogador
+    // jogador: cada ação escolhe uma spritesheet própria de 64px, sem tocar
+    // na movimentação, nas colisões ou na temporização do combate.
     {
       const p = eng.p;
       const rp = eng.renderPos(p);
       const sheet = this.sprites.player(eng.save.look, eng.save.rank, eng.save.dojutsu ?? "nenhum");
+      const timedAction = p.visualAction && (now < p.visualUntil || p.dead) ? p.visualAction : null;
+      const moving = eng.isMoving(p);
+      const action: PlayerAnimation = p.dead
+        ? "death"
+        : timedAction ?? (eng.djActive && !moving ? "buff" : moving ? (eng.held.dx || eng.held.dy ? "run" : "walk") : "idle");
+      const clip = sheet.clips[action];
+      const elapsed = timedAction || p.dead ? now - p.visualStarted : now;
+      const frame = animationFrame(clip, elapsed);
       out.push({
         row: Math.round(rp.y),
         draw: (sxf, syf) => {
-          if (p.dead) {
+          // Aura discreta só existe enquanto o efeito do dojutsu estiver ativo.
+          if (eng.djActive && !p.dead) {
+            const cx = sxf(rp.x + 0.5);
+            const cy = syf(rp.y + 0.72);
+            const pulse = 0.14 + 0.06 * (0.5 + 0.5 * Math.sin(now / 210));
             ctx.save();
-            ctx.globalAlpha = 0.6;
+            ctx.globalCompositeOperation = "lighter";
+            ctx.globalAlpha = pulse;
+            ctx.fillStyle = eng.dj.color;
+            ctx.beginPath();
+            ctx.ellipse(cx, cy, 11 * sc, 5 * sc, 0, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.globalAlpha = 0.64;
+            ctx.strokeStyle = eng.dj.color;
+            ctx.lineWidth = Math.max(1, sc * 0.7);
+            ctx.beginPath();
+            ctx.ellipse(cx, cy, 12 * sc, 5.5 * sc, 0, 0, Math.PI * 2);
+            ctx.stroke();
+            for (let i = 0; i < 3; i++) {
+              const angle = now / 430 + i * (Math.PI * 2 / 3);
+              const orbit = 13 * sc;
+              ctx.globalAlpha = 0.72;
+              ctx.fillRect(cx + Math.cos(angle) * orbit, cy - 8 * sc + Math.sin(angle) * 3 * sc, 1.5 * sc, 1.5 * sc);
+            }
+            ctx.restore();
           }
-          let frame = 0;
-          if (now < p.castUntil) frame = 3;
-          else if (eng.isMoving(p)) frame = 1 + (Math.floor(now / 120) % 2);
           const inv = now < p.invulnUntil && Math.floor(now / 90) % 2 === 0;
-          drawSprite(sheet, p.dir, frame, rp.x, rp.y, sxf, syf, p.dead ? 0.5 : inv ? 0.55 : 1);
-          if (p.dead) ctx.restore();
+          const alpha = p.dead ? 0.62 : inv ? 0.58 : 1;
+          drawSprite(clip.sheet, p.dir, frame, rp.x, rp.y, sxf, syf, alpha);
         },
       });
     }

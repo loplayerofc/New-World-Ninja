@@ -201,13 +201,11 @@ export function BotPanel({ eng, onClose }: { eng: GameEngine; onClose: () => voi
         <Select k="dojutsu" label="Dojutsu / linhagem" opts={[["off", "Nunca usar"], ["elite", "Só contra elites"], ["group", "Elites ou 3+ inimigos"], ["always", "Sempre que possível"]]} />
         <Slider k="reserveCk" label="Reserva de chakra" min={0} max={60} step={5} off="sem reserva" />
 
-        <h4>Alvos e combo</h4>
-        <Select k="prefer" label="Preferência de alvo" opts={[["mission", "Alvos da missão"], ["nearest", "Mais próximo"], ["elite", "Elites primeiro"], ["weak", "Mais fracos primeiro"]]} />
-        <Check k="keepCombo" label="Manter combo (encadear o alvo mais próximo)" />
+        <h4>Caça local e alvos</h4>
+        <Select k="prefer" label="Prioridade de alvo" opts={[["mission", "Alvos da missão"], ["nearest", "Mais próximo"], ["elite", "Elites primeiro"], ["weak", "Mais fracos primeiro"]]} />
         <Check k="ignoreElite" label="Ignorar monstros Elite ★" />
         <Slider k="range" label="Raio de busca" min={8} max={40} step={2} suffix=" tiles" />
-        <Check k="autoTravel" label="Viajar para a zona da missão se não houver alvos" />
-        <p className="hint">As configurações são salvas no seu shinobi. O bot usa o kunai automaticamente quando há alvo.</p>
+        <p className="hint">A caça só procura, persegue e ataca monstros da região atual ({eng.zone || "carregando"}); a missão apenas prioriza alvos locais. O retorno à Praça por vida baixa, se ativado acima, é uma ação de segurança separada. Configurações salvas no seu shinobi.</p>
       </div>
     </PanelFrame>
   );
@@ -285,10 +283,10 @@ export function SettingsPanel({
           <b>{touch ? "ligados" : "desligados"}</b>
         </label>
         <div className="set-stats">
-          <div><span>Maior combo</span><b>x{eng.bestCombo}</b></div>
           <div><span>Abates</span><b>{s.kills}</b></div>
           <div><span>Tempo de jogo</span><b>{fmtTime(s.playSeconds)}</b></div>
-          <div><span>Local</span><b>{eng.zone || "—"}</b></div>
+          <div><span>Caça automática</span><b>{eng.autoHunt ? "ligada" : "desligada"}</b></div>
+          <div><span>Região</span><b>{eng.zone || "—"}</b></div>
         </div>
         <div className="btn-row">
           <button className="btn" onClick={exportSave}>⬇ Exportar backup (.json)</button>

@@ -828,8 +828,9 @@ function outline(c: Cv, color = "#15121c") {
 }
 
 export interface Sheet {
-  canvas: Cv; // 4 quadros (x) × 4 direções (y): sul, oeste, leste, norte
+  canvas: Cv; // frames em colunas e direções em linhas: sul, oeste, leste, norte
   cell: number; // lado da célula em px (32 = arte procedural, 64 = spritesheets do kit)
+  drawSize?: number; // footprint lógico; permite células HD sem mudar o tamanho no mundo
 }
 
 function flipped(src: Cv, sx: number, sy: number): Cv {

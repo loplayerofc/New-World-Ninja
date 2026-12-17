@@ -383,7 +383,7 @@ export const STORY_CHAPTERS: StoryChapter[] = [
       "Lembre do que ensino na Academia: força sem propósito vira crueldade. Quem protege não luta para vencer, e sim para voltar para casa.",
       "Quando terminar, procure o Kakashi. Ele tem informações sobre o verdadeiro líder da Ordem.",
     ],
-    tip: "Dica: mantenha o combo ativo — abates seguidos dão até +50% de XP.",
+    tip: "Dica: use a caça automática na região atual e ajuste suas skills para vencer os inimigos locais.",
   },
   {
     title: "Capítulo 4 — O Rosto do Eclipse",
@@ -719,9 +719,7 @@ export interface BotConfig {
   range: number; // raio de busca de alvos (tiles)
   prefer: "nearest" | "mission" | "elite" | "weak";
   ignoreElite: boolean;
-  keepCombo: boolean; // encadeia o alvo mais próximo para manter o combo
   reserveCk: number; // reserva de chakra (%) que ataques não podem usar
-  autoTravel: boolean; // viaja para a zona da missão quando não há alvos
   returnLow: boolean; // volta à Praça se acabarem as poções e a vida estiver baixa
 }
 export const DEFAULT_BOT: BotConfig = {
@@ -735,8 +733,6 @@ export const DEFAULT_BOT: BotConfig = {
   range: 18,
   prefer: "mission",
   ignoreElite: false,
-  keepCombo: true,
   reserveCk: 10,
-  autoTravel: true,
   returnLow: false,
 };

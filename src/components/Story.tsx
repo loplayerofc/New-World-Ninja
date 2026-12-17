@@ -240,7 +240,7 @@ function buildSteps(eng: GameEngine, touch: boolean): Step[] {
       hl: "menu",
       body: (
         <ul>
-          <li><b>XP e nível</b>: cada abate dá XP e aumenta vida, chakra e ataque. Abates em sequência dão <b>combo</b> (até +50% de XP).</li>
+          <li><b>XP e nível</b>: cada abate concede XP e aumenta vida, chakra e ataque.</li>
           <li><b>Pontos shuriken</b> (missões e ranks) → <b>Árvore Shuriken (T)</b>: eleve elementos até <b>Mestre</b>.</li>
           <li><b>Kekkei Genkai</b>: 2 elementos em Mestre liberam uma fusão. <b>Kekkei Tōta</b>: 3 elementos, rank Chunin+.</li>
           <li><b>Equipamentos</b> (mochila, <b>I</b>): arma, armadura e acessório vêm de loot. Venda o que sobrar ao Teuchi.</li>

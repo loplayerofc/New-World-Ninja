@@ -2,6 +2,7 @@ import { RANKS, villageById, type DojutsuId, type Look, type MonsterId, type Ran
 import { bakeBeast, bakeHumanoid, bakeLog, mk, type BeastSpec, type Cv, type HumanoidSpec, type Sheet } from "./art";
 import { kitPlayer } from "./kit";
 import { modularPlayer } from "./modularKit";
+import { bakePlayerAnimationSheet, type AnimatedPlayerSheet } from "./playerAnimations";
 
 export function playerSpec(look: Look, rank: Rank): HumanoidSpec {
   const v = villageById(look.village);
@@ -73,6 +74,7 @@ const SHEET_URLS = import.meta.glob("/src/assets/sprites/*.png", { eager: true, 
 export class SpriteBank {
   private cache = new Map<string, Sheet>();
   private over = new Map<string, Sheet>();
+  private animatedPlayers = new WeakMap<Sheet, AnimatedPlayerSheet>();
   private log: Cv | null = null;
 
   constructor() {
@@ -80,31 +82,53 @@ export class SpriteBank {
       const key = (path.split("/").pop() ?? "").replace(/\.png$/i, "").toLowerCase();
       const img = new Image();
       img.onload = () => {
+        const cell = img.naturalWidth / 4;
+        // External sheets are accepted only when they are a clean 4×4 grid of
+        // square cells. Invalid exports must not shift every direction/frame.
+        if (!cell || img.naturalWidth % 4 !== 0 || img.naturalHeight !== cell * 4) return;
         const [c, g] = mk(img.naturalWidth, img.naturalHeight);
         g.imageSmoothingEnabled = false;
         g.drawImage(img, 0, 0);
-        this.over.set(key, { canvas: c, cell: img.naturalWidth / 4 });
+        const pixels = g.getImageData(0, 0, c.width, c.height).data;
+        let hasVisible = false;
+        let hasTransparent = false;
+        for (let i = 3; i < pixels.length; i += 4) {
+          if (pixels[i] > 0) hasVisible = true;
+          if (pixels[i] === 0) hasTransparent = true;
+          if (hasVisible && hasTransparent) break;
+        }
+        if (!hasVisible || !hasTransparent) return;
+        this.over.set(key, { canvas: c, cell });
       };
       img.src = url;
     }
   }
 
-  player(look: Look, rank: Rank, dojutsu: DojutsuId = "nenhum"): Sheet {
-    // Prefer the validated modular avatar. External legacy sheets remain a
-    // fallback until the complete seven-sheet modular atlas is available.
-    const modular = modularPlayer(look, rank, dojutsu);
-    if (modular) return modular;
-    const ov = this.over.get(`player-${rank}`) ?? this.over.get("player");
-    if (ov) return ov;
-    const fromKit = kitPlayer(look, rank);
-    if (fromKit) return fromKit;
-    const key = `p|${look.village}|${look.hair}|${look.hairColor}|${look.eyeColor}|${look.skin}|${rank}`;
-    let s = this.cache.get(key);
-    if (!s) {
-      s = bakeHumanoid(playerSpec(look, rank));
-      this.cache.set(key, s);
+  player(look: Look, rank: Rank, dojutsu: DojutsuId = "nenhum"): AnimatedPlayerSheet {
+    // Keep modular ocular layers, customization and legacy fallbacks while
+    // baking/reusing the same 21 action sheets for each resolved avatar.
+    const base =
+      modularPlayer(look, rank, dojutsu) ??
+      this.over.get(`player-${rank}`) ??
+      this.over.get("player") ??
+      kitPlayer(look, rank) ??
+      this.proceduralPlayer(look, rank);
+    let sheet = this.animatedPlayers.get(base);
+    if (!sheet) {
+      sheet = bakePlayerAnimationSheet(base);
+      this.animatedPlayers.set(base, sheet);
     }
-    return s;
+    return sheet;
+  }
+
+  private proceduralPlayer(look: Look, rank: Rank): Sheet {
+    const key = `p|${look.village}|${look.hair}|${look.hairColor}|${look.eyeColor}|${look.skin}|${rank}`;
+    let sheet = this.cache.get(key);
+    if (!sheet) {
+      sheet = bakeHumanoid(playerSpec(look, rank));
+      this.cache.set(key, sheet);
+    }
+    return sheet;
   }
   npc(id: string): Sheet {
     const ov = this.over.get(`npc-${id}`);

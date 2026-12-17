@@ -315,7 +315,7 @@ button { font-family: inherit; color: inherit; cursor: pointer; }
 
 .kj { font-family: var(--font-title); font-weight: 800; }
 
-/* ------------------------------------------------------------------ melhorias: mapa, config, combo, elite, touch */
+/* ------------------------------------------------------------------ melhorias: mapa, config, elite, touch */
 .worldmap { display: block; width: 100%; height: 66vh; object-fit: contain; background: #05060a; border: 2px solid #2d3450; border-radius: 4px; image-rendering: pixelated; }
 .legend-dot { display: inline-block; width: 9px; height: 9px; margin: 0 2px 0 4px; border: 1px solid #000; vertical-align: -1px; }
 .legend-dot.dia { background: #7be0ff; transform: rotate(45deg) scale(0.85); }
@@ -329,10 +329,6 @@ button { font-family: inherit; color: inherit; cursor: pointer; }
 .set-stats span { color: var(--muted); }
 .set-stats b { color: #f0e6c8; font-weight: 500; }
 
-.hud-combo { position: absolute; top: 14px; left: 50%; transform: translateX(-50%); z-index: 12; min-width: 190px; padding: 6px 16px 9px; text-align: center; pointer-events: none; background: linear-gradient(#3a1608ee, #1a0a06ee); border: 2px solid #ff9a4a; border-radius: 6px; box-shadow: 0 0 22px #ff6a2b66, inset 0 0 12px #ff6a2b33; animation: pop 0.18s ease-out; }
-.hud-combo b { display: block; font-family: var(--font-title); font-size: 22px; letter-spacing: 0.08em; color: #ffd27a; text-shadow: 0 2px 0 #7a2410, 0 0 12px #ff8a3a; }
-.hud-combo span { font-size: 12px; color: #ffb87a; }
-.hud-combo i { position: absolute; left: 6px; bottom: 3px; height: 3px; background: linear-gradient(90deg, #ff5a2a, #ffd23a); border-radius: 2px; max-width: calc(100% - 12px); transition: width 0.12s linear; }
 .elite-name { color: #ffd75a; text-shadow: 0 0 8px #ff9a2a; }
 .btn-mini.cd { opacity: 0.6; }
 
@@ -348,7 +344,6 @@ button { font-family: inherit; color: inherit; cursor: pointer; }
 .touch .hud-quest { top: 112px; width: 200px; padding: 6px 8px; transform-origin: top left; transform: scale(0.88); }
 .touch .hud-bar { bottom: 6px; transform: translateX(-50%) scale(0.86); transform-origin: bottom center; }
 .touch .hud-bar .bar-row { display: none; }
-.touch .hud-combo { top: 62px; }
 @media (max-height: 520px) {
   .touch .hud-quest { display: none; }
   .touch .joy { width: 112px; height: 112px; bottom: 14px; left: 14px; }
@@ -381,7 +376,6 @@ button { font-family: inherit; color: inherit; cursor: pointer; }
   .touch .hud-player { transform: scale(0.74); transform-origin: top left; }
   .touch .hud-mini { transform: scale(0.62); transform-origin: top right; }
   .touch .hud-quest { top: 106px; transform: scale(0.8); }
-  .touch .hud-combo { top: 150px; }
 }
 
 /* ================================================================== HUD v2 (sem kanji) */
@@ -603,8 +597,6 @@ button { font-family: inherit; color: inherit; cursor: pointer; }
 .game-root:not(.touch) .menu-btn small { font-size: 8px; right: 2px; bottom: 0; }
 .game-root:not(.touch) .hud-menu .save-dot { position: absolute; top: 3px; right: 4px; left: auto; bottom: auto; }
 .game-root:not(.touch) .hud-target { top: 62px; width: 240px; }
-.game-root:not(.touch) .hud-combo { top: 62px; left: calc(50% - 134px); transform: translateX(-100%); min-width: 150px; padding: 4px 12px 8px; }
-.game-root:not(.touch) .hud-combo b { font-size: 17px; }
 .game-root:not(.touch) .hud-dj { top: 62px; left: calc(50% + 134px); transform: none; }
 .game-root:not(.touch) .tutorial { top: 104px; }
 
@@ -830,6 +822,84 @@ button { font-family: inherit; color: inherit; cursor: pointer; }
   color: #cbd1e3;
   background: rgba(8, 11, 19, 0.76);
 }
+.preview-actions {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px;
+  border: 1px solid rgba(153, 134, 109, 0.22);
+  border-radius: 10px;
+  background: linear-gradient(145deg, rgba(8, 11, 19, 0.82), rgba(14, 17, 27, 0.74));
+}
+.preview-actions-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+}
+.preview-actions-head span {
+  color: #e4b56e;
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.13em;
+  text-transform: uppercase;
+}
+.preview-actions-head small {
+  color: #8790a8;
+  font-size: 10px;
+  white-space: nowrap;
+}
+.preview-action-buttons {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 6px;
+}
+.preview-action-buttons button {
+  min-width: 0;
+  min-height: 32px;
+  padding: 5px 6px;
+  overflow: hidden;
+  border: 1px solid #323951;
+  border-radius: 7px;
+  background: linear-gradient(#171c2b, #10131e);
+  color: #cbd1e3;
+  font-size: 11px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  transition: border-color 140ms ease, background 140ms ease, color 140ms ease, transform 140ms ease;
+}
+.preview-action-buttons button:hover { border-color: #9c7752; color: #fff; }
+.preview-action-buttons button.on {
+  border-color: #ff9145;
+  background: linear-gradient(#643018, #351c15);
+  color: #ffe4ca;
+  box-shadow: inset 0 0 0 1px rgba(255, 202, 146, 0.08), 0 0 12px rgba(255, 106, 43, 0.12);
+}
+.preview-action-buttons button:focus-visible,
+.preview-dirs button:focus-visible {
+  outline: 2px solid #f4d5a1;
+  outline-offset: 2px;
+}
+.preview-action-current {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  min-height: 18px;
+  color: #8992aa;
+  font-size: 11px;
+}
+.preview-action-current i {
+  width: 7px;
+  height: 7px;
+  flex: none;
+  border-radius: 50%;
+  background: #78d89a;
+  box-shadow: 0 0 8px rgba(120, 216, 154, 0.72);
+  animation: pulse 1.3s ease-in-out infinite;
+}
+.preview-action-current b { color: #e5d7bd; font-weight: 600; }
+.wiz-preview .preview-stage canvas { animation: none; }
 .wiz-step {
   min-height: 440px;
   padding: 2px 2px 0 0;
@@ -961,10 +1031,11 @@ button { font-family: inherit; color: inherit; cursor: pointer; }
   .wiz-head h2 { font-size: 21px; }
   .wiz-body { grid-template-columns: minmax(0, 1fr); gap: 14px; padding: 12px; }
   .wiz-preview { position: relative; display: grid; grid-template-columns: 120px minmax(0, 1fr); justify-items: center; gap: 7px 12px; padding: 10px; }
-  .wiz-preview .preview-stage { grid-row: span 3; width: 120px; height: 120px; }
-  .wiz-preview .preview-dirs { align-self: end; }
-  .wiz-preview .pv-name { align-self: end; }
-  .wiz-preview .pv-chips { justify-content: flex-start; }
+  .wiz-preview .preview-stage { grid-column: 1; grid-row: 1 / span 3; width: 120px; height: 120px; }
+  .wiz-preview .pv-name { grid-column: 2; grid-row: 1; align-self: end; justify-self: start; }
+  .wiz-preview .preview-dirs { grid-column: 2; grid-row: 2; align-self: center; justify-self: start; }
+  .wiz-preview .pv-chips { grid-column: 2; grid-row: 3; justify-content: flex-start; }
+  .wiz-preview .preview-actions { grid-column: 1 / -1; grid-row: 4; }
   .wiz-step { min-height: 0; }
   .wiz-pane > .field, .wiz-pane > .dojutsu-info { padding: 12px; }
 }
@@ -977,4 +1048,8 @@ button { font-family: inherit; color: inherit; cursor: pointer; }
   .dojutsu-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .wiz-preview { grid-template-columns: 92px minmax(0, 1fr); }
   .wiz-preview .preview-stage { width: 92px; height: 92px; }
+  .wiz-preview .preview-dirs { gap: 4px; padding: 3px; }
+  .wiz-preview .preview-dirs button { width: 30px; height: 30px; }
+  .preview-actions-head small { font-size: 9px; }
+  .preview-action-buttons button { font-size: 10px; }
 }

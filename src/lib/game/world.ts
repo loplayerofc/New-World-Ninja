@@ -16,6 +16,7 @@ export interface SpawnPoint {
   x: number;
   y: number;
   type: MonsterId;
+  regionId: string;
   alive: boolean;
   respawnAt: number;
 }
@@ -109,6 +110,23 @@ export class World {
 
   zoneAt(x: number, y: number): string {
     return this.zoneInfo(x, y).name;
+  }
+
+  /** ID estável da área de caça; usado para manter cada ciclo automático dentro da região atual. */
+  huntRegionAt(x: number, y: number): string {
+    if (this.isUrban(x, y)) {
+      const fromPlaza = Math.max(Math.abs(x - this.plaza.x), Math.abs(y - this.plaza.y));
+      return fromPlaza <= 14 ? "konoha-plaza" : "konoha";
+    }
+    const loc = this.locationAt(x, y);
+    if (loc) return loc.id;
+    const f = this.fam(x, y);
+    if (f === FAM.SNOW) return "geleira";
+    if (f === FAM.SAND) return "deserto";
+    const dOut = Math.max(URBAN.x0 - x, x - URBAN.x1, URBAN.y0 - y, y - URBAN.y1);
+    if (dOut < 45) return "arredores";
+    if (dOut < 110) return "estrada";
+    return "selvagens";
   }
 
   inBounds(x: number, y: number): boolean {
@@ -216,14 +234,16 @@ export class World {
     }
   }
 
-  // Acampamentos: grupos pequenos (3–5) separados por trechos vazios — bem menos monstros "espalhados".
+  // Pontos de respawn individuais, distribuídos por toda a malha; cada um herda a região e a fauna locais.
   private buildSpawns() {
-    const CELL = 40;
-    const FALLBACK: { name: string; mobs: [MonsterId, number][]; density: number }[] = [
-      { name: "arredores", mobs: [["wolf", 5], ["boxer", 2], ["mouse", 2]], density: 0.7 },
-      { name: "estrada", mobs: [["boxer", 4], ["bandit", 5], ["wolf", 1]], density: 0.7 },
-      { name: "selvagens", mobs: [["bandit", 3], ["rogue", 3], ["bear", 2], ["samurai", 2]], density: 0.7 },
-      { name: "gelo", mobs: [["icewolf", 7], ["samurai", 3]], density: 0.7 },
+    const CELL = 22;
+    const MIN_SPACING = 8;
+    const FALLBACK: { regionId: string; mobs: [MonsterId, number][]; density: number }[] = [
+      { regionId: "arredores", mobs: [["wolf", 5], ["boxer", 2], ["mouse", 2]], density: 0.88 },
+      { regionId: "estrada", mobs: [["boxer", 4], ["bandit", 5], ["wolf", 1]], density: 0.88 },
+      { regionId: "selvagens", mobs: [["bandit", 3], ["rogue", 3], ["bear", 2], ["samurai", 2]], density: 0.88 },
+      { regionId: "geleira", mobs: [["icewolf", 7], ["samurai", 3]], density: 0.88 },
+      { regionId: "deserto", mobs: [["hyena", 6], ["bandit", 2], ["rogue", 2]], density: 0.88 },
     ];
     const pick = (mobs: [MonsterId, number][], r: number): MonsterId => {
       const total = mobs.reduce((a, [, wt]) => a + wt, 0);
@@ -234,43 +254,61 @@ export class World {
       }
       return mobs[0][0];
     };
+    const placedByRegion = new Map<string, { x: number; y: number }[]>();
+    const isTooClose = (regionId: string, x: number, y: number) =>
+      (placedByRegion.get(regionId) ?? []).some((p) => Math.max(Math.abs(p.x - x), Math.abs(p.y - y)) < MIN_SPACING);
+
     for (let cy = 0; cy < this.h; cy += CELL) {
       for (let cx = 0; cx < this.w; cx += CELL) {
-        const hx = hash2(cx, cy, 11);
-        const c = this.nearestWalkable(cx + (hx % CELL), cy + ((hx >>> 8) % CELL), 7, true);
-        if (!c) continue;
-        const dPlaza = Math.max(Math.abs(c.x - this.plaza.x), Math.abs(c.y - this.plaza.y));
+        const cellW = Math.min(CELL, this.w - cx);
+        const cellH = Math.min(CELL, this.h - cy);
+        if (cellW <= 0 || cellH <= 0) continue;
+        const sample = (salt: number) => {
+          const h = hash2(cx, cy, salt);
+          return this.nearestWalkable(cx + (h % cellW), cy + ((h >>> 8) % cellH), 5, true);
+        };
+        const center = sample(11);
+        if (!center) continue;
+        const dPlaza = Math.max(Math.abs(center.x - this.plaza.x), Math.abs(center.y - this.plaza.y));
         if (dPlaza < 20) continue;
-        // vilas são zonas seguras
-        const loc = this.locationAt(c.x, c.y);
-        if (loc && loc.kind === "vila") continue;
+
+        const regionId = this.huntRegionAt(center.x, center.y);
+        const loc = this.locationAt(center.x, center.y);
         let mobs: [MonsterId, number][];
         let density: number;
-        if (this.isUrban(c.x, c.y)) {
+        if (this.isUrban(center.x, center.y)) {
           if (dPlaza < 26) continue;
           mobs = [["mouse", 1]];
-          density = 0.4;
+          density = 0.42;
+        } else if (loc?.kind === "vila") {
+          continue;
         } else if (loc) {
           mobs = loc.mobs;
-          density = 0.8 * (loc.density ?? 1);
+          density = 0.9 * (loc.density ?? 1);
         } else {
-          const dOut = Math.max(URBAN.x0 - c.x, c.x - URBAN.x1, URBAN.y0 - c.y, c.y - URBAN.y1);
-          const fb = this.fam(c.x, c.y) === FAM.SNOW ? FALLBACK[3] : dOut < 45 ? FALLBACK[0] : dOut < 110 ? FALLBACK[1] : FALLBACK[2];
-          mobs = fb.mobs;
-          density = fb.density;
+          const fallback = FALLBACK.find((entry) => entry.regionId === regionId);
+          if (!fallback) continue;
+          mobs = fallback.mobs;
+          density = fallback.density;
         }
-        if ((hash2(cx, cy, 19) % 1000) / 1000 > density) continue;
-        const n = 3 + (hash2(cx, cy, 29) % 2);
-        const used = new Set<number>();
-        for (let k = 0; k < n; k++) {
-          const hk = hash2(cx, cy, 100 + k);
-          const q = this.nearestWalkable(c.x + ((hk % 9) - 4), c.y + (((hk >>> 6) % 9) - 4), 3, true);
-          if (!q) continue;
-          const key = q.y * this.w + q.x;
-          if (used.has(key)) continue;
-          used.add(key);
+        if (!mobs.length || (hash2(cx, cy, 19) % 1000) / 1000 > density) continue;
+
+        // Uma posição por célula na maioria dos casos; algumas recebem uma segunda, sempre espaçada.
+        const count = hash2(cx, cy, 29) % 4 === 0 ? 2 : 1;
+        for (let k = 0; k < count; k++) {
+          const point = k === 0 ? center : sample(100 + k);
+          if (!point || !this.isReach(point.x, point.y)) continue;
+          if (this.huntRegionAt(point.x, point.y) !== regionId) continue;
+          const distanceFromPlaza = Math.max(Math.abs(point.x - this.plaza.x), Math.abs(point.y - this.plaza.y));
+          if (distanceFromPlaza < 20 || (this.isUrban(point.x, point.y) && distanceFromPlaza < 26)) continue;
+          if (isTooClose(regionId, point.x, point.y)) continue;
+
           const type = pick(mobs, (hash2(cx, cy, 200 + k) % 1000) / 1000);
-          if (MONSTERS[type]) this.spawns.push({ x: q.x, y: q.y, type, alive: false, respawnAt: 0 });
+          if (!MONSTERS[type]) continue;
+          this.spawns.push({ x: point.x, y: point.y, type, regionId, alive: false, respawnAt: 0 });
+          const placed = placedByRegion.get(regionId) ?? [];
+          placed.push(point);
+          placedByRegion.set(regionId, placed);
         }
       }
     }
