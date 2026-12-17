@@ -355,7 +355,7 @@ export default function GameScreen({ charId, save, onExit }: { charId: string; s
     const draw = () => {
       const e = engRef.current;
       const sp = spritesRef.current;
-      if (e && sp && portraitRef.current) drawPortrait(portraitRef.current, sp.player(e.save.look, e.save.rank), 4);
+      if (e && sp && portraitRef.current) drawPortrait(portraitRef.current, sp.player(e.save.look, e.save.rank, e.save.dojutsu ?? "nenhum"), 4);
     };
     draw();
     if (!kitReady()) void loadKit().then((ok) => ok && draw());

@@ -455,7 +455,7 @@ export class Renderer {
     {
       const p = eng.p;
       const rp = eng.renderPos(p);
-      const sheet = this.sprites.player(eng.save.look, eng.save.rank);
+      const sheet = this.sprites.player(eng.save.look, eng.save.rank, eng.save.dojutsu ?? "nenhum");
       const timedAction = p.visualAction && (now < p.visualUntil || p.dead) ? p.visualAction : null;
       const moving = eng.isMoving(p);
       const action: PlayerAnimation = p.dead

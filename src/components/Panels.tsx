@@ -118,8 +118,8 @@ export function CharacterPanel({ eng, sprites, onClose }: { eng: GameEngine; spr
   const s = eng.save;
   const cv = useRef<HTMLCanvasElement>(null);
   useEffect(() => {
-    if (cv.current) drawPortrait(cv.current, sprites.player(s.look, s.rank), 6);
-  }, [sprites, s.look, s.rank]);
+    if (cv.current) drawPortrait(cv.current, sprites.player(s.look, s.rank, s.dojutsu ?? "nenhum"), 6);
+  }, [sprites, s.look, s.rank, s.dojutsu]);
   const v = villageById(s.look.village);
   const m = eng.mission;
   return (

@@ -1,4 +1,4 @@
-import { RANKS, villageById, type Look, type MonsterId, type Rank } from "./constants";
+import { RANKS, villageById, type DojutsuId, type Look, type MonsterId, type Rank } from "./constants";
 import { bakeBeast, bakeHumanoid, bakeLog, mk, type BeastSpec, type Cv, type HumanoidSpec, type Sheet } from "./art";
 import { kitPlayer } from "./kit";
 import { modularPlayer } from "./modularKit";
@@ -104,11 +104,11 @@ export class SpriteBank {
     }
   }
 
-  player(look: Look, rank: Rank): AnimatedPlayerSheet {
-    // Compose per-action transparent sheets on top of the validated,
-    // customizable avatar. The WeakMap reuses a bank per base sheet.
+  player(look: Look, rank: Rank, dojutsu: DojutsuId = "nenhum"): AnimatedPlayerSheet {
+    // Keep modular ocular layers, customization and legacy fallbacks while
+    // baking/reusing the same 21 action sheets for each resolved avatar.
     const base =
-      modularPlayer(look, rank) ??
+      modularPlayer(look, rank, dojutsu) ??
       this.over.get(`player-${rank}`) ??
       this.over.get("player") ??
       kitPlayer(look, rank) ??

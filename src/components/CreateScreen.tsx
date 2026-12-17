@@ -3,10 +3,10 @@ import {
   DOJUTSUS,
   DOJUTSU_LIST,
   ELEMENTS,
+  FUSIONS,
   ELEMENT_COLOR,
   ELEMENT_JUTSU,
   ELEMENT_LABEL,
-  EYE_COLORS,
   HAIR_COLORS,
   HAIR_STYLES,
   SKIN_TONES,
@@ -85,7 +85,7 @@ function PlayerPreviewCanvas({
 export default function CreateScreen({ onBack, onCreated }: { onBack: () => void; onCreated: (id: string, save: SaveData) => void }) {
   const [step, setStep] = useState(0);
   const [name, setName] = useState("");
-  const [look, setLook] = useState<Look>({ village: "konoha", hair: "espetado", hairColor: HAIR_COLORS[0], eyeColor: EYE_COLORS[0], skin: SKIN_TONES[1] });
+  const [look, setLook] = useState<Look>({ village: "konoha", hair: "espetado", hairColor: HAIR_COLORS[0], eyeColor: "#2b1d12", skin: SKIN_TONES[1] });
   const [dojutsu, setDojutsu] = useState<DojutsuId>("nenhum");
   const [cat, setCat] = useState<LineageKind>("comum");
   const [picks, setPicks] = useState<Element[]>(["fogo", "raio"]);
@@ -97,8 +97,11 @@ export default function CreateScreen({ onBack, onCreated }: { onBack: () => void
   const [kitOn, setKitOn] = useState(kitReady());
 
   const dj = DOJUTSUS[dojutsu];
-  const finalLook: Look = useMemo(() => ({ ...look, eyeColor: dj.eye || look.eyeColor }), [look, dj.eye]);
-  const sheet = useMemo(() => (typeof document === "undefined" ? null : modularPlayer(finalLook, "genin") ?? kitPlayer(finalLook, "genin") ?? bakeHumanoid(playerSpec(finalLook, "genin"))), [finalLook, kitOn]);
+  const finalLook: Look = useMemo(
+    () => ({ ...look, eyeColor: dj.eye || "#2b1d12" }),
+    [look, dj.eye],
+  );
+  const sheet = useMemo(() => (typeof document === "undefined" ? null : modularPlayer(finalLook, "genin", dojutsu) ?? kitPlayer(finalLook, "genin") ?? bakeHumanoid(playerSpec(finalLook, "genin"))), [finalLook, kitOn, dojutsu]);
   const village = VILLAGES.find((v) => v.id === look.village)!;
 
   useEffect(() => {
@@ -270,21 +273,9 @@ export default function CreateScreen({ onBack, onCreated }: { onBack: () => void
                     ))}
                   </div>
                 </div>
-                <div className="field">
-                  <span>Olhos naturais</span>
-                  <div className="swatches">
-                    {EYE_COLORS.map((c) => (
-                      <button
-                        key={c}
-                        className={look.eyeColor === c ? "on" : ""}
-                        style={{ background: c }}
-                        onClick={() => setLook({ ...look, eyeColor: c })}
-                        aria-label={`Cor dos olhos ${c}`}
-                        title={c}
-                      />
-                    ))}
-                  </div>
-                  <small className="hint">A linhagem ocular pode substituir esta cor ao escolher um dojutsu.</small>
+                <div className="field lineage-eye-note">
+                  <span>Aparência dos olhos</span>
+                  <p className="hint">Os olhos naturais são definidos pelo personagem. Padrões especiais e mudanças de cor só são liberados pela linhagem e pela evolução das técnicas oculares.</p>
                 </div>
               </div>
             )}
@@ -325,6 +316,33 @@ export default function CreateScreen({ onBack, onCreated }: { onBack: () => void
                       <li key={pk}>{pk}</li>
                     ))}
                   </ul>
+                  {cat === "dojutsu" && (
+                    <section className="lineage-progression">
+                      <b>Evolução ocular por rank</b>
+                      <ol>{dj.stages.map((stage) => <li key={stage}>{stage}</li>)}</ol>
+                      <small>A aparência dos olhos acompanha o estágio desbloqueado. Não existe recoloração manual.</small>
+                    </section>
+                  )}
+                  {cat === "kekkei" && (
+                    <section className="lineage-progression blood-progression">
+                      <b>Herança sanguínea</b>
+                      {(() => {
+                        const fusion = FUSIONS.find((item) => item.id === dj.innate);
+                        return fusion ? (
+                          <div className="blood-fusion">
+                            <b>{fusion.name} · {fusion.jutsu}</b>
+                            <p>{fusion.lore}</p>
+                            <small>Elementos herdados: {dj.forced.map((id) => ELEMENT_LABEL[id]).join(" + ")}</small>
+                          </div>
+                        ) : (
+                          <p>Elementos associados: {dj.forced.length ? dj.forced.map((id) => ELEMENT_LABEL[id]).join(" + ") : "afinidades escolhidas na criação"}.</p>
+                        );
+                      })()}
+                      <b>Evolução da linhagem</b>
+                      <ol>{dj.stages.map((stage) => <li key={stage}>{stage}</li>)}</ol>
+                      <small>As técnicas de sangue evoluem com o domínio da linhagem. Elas não alteram os olhos.</small>
+                    </section>
+                  )}
                   <p className="active-skill"><b>Tecla 8 — {dj.active.name}</b></p>
                 </div>
               </div>
