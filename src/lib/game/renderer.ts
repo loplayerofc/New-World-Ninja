@@ -1227,9 +1227,9 @@ export class Renderer {
       if (m.dying) continue;
       const rp = eng.renderPos(m);
       const cx = sxf(rp.x + 0.5);
-      const top = syf(rp.y) - 3 * sc;
-      const show = m === tgt || m.hp < m.hpMax || m.elite || (eng.djShowHp && Math.max(Math.abs(m.x - eng.p.x), Math.abs(m.y - eng.p.y)) <= 12);
-      if (show) {
+      const height = this.sprites.monster(m.def.id).drawSize ?? CELL;
+      const top = syf(rp.y+1) - (height+3)*sc;
+      {
         const w = (m.elite ? 36 : 30) * sc;
         this.bar(ctx, cx - w / 2, top, w, 4 * sc, m.hp / m.hpMax, m.elite ? "#ffb02e" : "#e0364a");
         this.label(ctx, (m.elite ? "★ " : "") + m.def.name, cx, top - 4, m.elite ? "#ffd75a" : m === tgt ? "#ff9a9a" : "#e8d0d0", fs - 1);
@@ -1237,7 +1237,7 @@ export class Renderer {
     }
     for (const n of eng.npcs) {
       const cx = sxf(n.x + 0.5);
-      const top = syf(n.y) - 2 * sc;
+      const top = syf(n.y+1) - ((this.sprites.npc(n.def.id).drawSize ?? CELL)+2)*sc;
       const near = Math.max(Math.abs(n.x - eng.p.x), Math.abs(n.y - eng.p.y)) <= 9;
       if (!near) continue;
       this.label(ctx, n.def.name, cx, top - 3, "#ffe08a", fs);
