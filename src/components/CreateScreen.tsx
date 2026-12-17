@@ -8,6 +8,9 @@ import {
   ELEMENT_LABEL,
   HAIR_COLORS,
   HAIR_STYLES,
+  RANKS,
+  RANK_LABEL,
+  type Rank,
   SKIN_TONES,
   VILLAGES,
   lineageKind,
@@ -85,6 +88,7 @@ export default function CreateScreen({ onBack, onCreated }: { onBack: () => void
   const [dojutsu, setDojutsu] = useState<DojutsuId>("nenhum");
   const [picks, setPicks] = useState<Element[]>(["fogo", "raio"]);
   const [dir, setDir] = useState(0);
+  const [previewRank, setPreviewRank] = useState<Rank>("aluno");
   const [previewAction, setPreviewAction] = useState<PlayerAnimation>("idle");
   const [previewRestart, setPreviewRestart] = useState(0);
   const [err, setErr] = useState("");
@@ -97,7 +101,7 @@ export default function CreateScreen({ onBack, onCreated }: { onBack: () => void
     () => ({ ...look, eyeColor: dj.eye || "#2b1d12" }),
     [look, dj.eye],
   );
-  const sheet = useMemo(() => kitOn ? classicPlayer(finalLook, "aluno", dojutsu) : null, [finalLook, kitOn, dojutsu]);
+  const sheet = useMemo(() => kitOn ? classicPlayer(finalLook, previewRank, dojutsu) : null, [finalLook, kitOn, dojutsu, previewRank]);
   const village = VILLAGES.find((v) => v.id === look.village)!;
 
   useEffect(() => {
@@ -148,6 +152,7 @@ export default function CreateScreen({ onBack, onCreated }: { onBack: () => void
     setErr("");
     if (step === 0 && !nameOk) return setErr("O nome precisa ter de 3 a 20 letras (só letras e espaços).");
     if (step === 1 && !ocular) return setErr("Escolha uma técnica ocular.");
+    setPreviewRank("aluno");
     setStep(Math.min(2, step + 1));
   }
 
@@ -254,7 +259,7 @@ export default function CreateScreen({ onBack, onCreated }: { onBack: () => void
                   <span>Cabelo</span>
                   <div className="chip-row">
                     {HAIR_STYLES.map((h) => (
-                      <button key={h.id} className={`chip${look.hair === h.id ? " on" : ""}`} onClick={() => setLook({ ...look, hair: h.id, hairColor: { curto: "#6b3f1d", espetado: "#111318", longo: "#e8e8e8" }[h.id] })}>{h.label}</button>
+                      <button key={h.id} className={`chip${look.hair === h.id ? " on" : ""}`} onClick={() => setLook({ ...look, hair: h.id })}>{h.label}</button>
                     ))}
                   </div>
                   <div className="swatches">
@@ -263,9 +268,14 @@ export default function CreateScreen({ onBack, onCreated }: { onBack: () => void
                     ))}
                   </div>
                 </div>
-                <div className="field lineage-eye-note">
-                  <span>Aparência dos olhos</span>
-                  <p className="hint">Os olhos naturais são definidos pelo personagem. Padrões especiais e mudanças de cor só são liberados pela linhagem e pela evolução das técnicas oculares.</p>
+                <div className="field">
+                  <span>Prévia dos uniformes</span>
+                  <div className="chip-row" style={{ flexWrap: "wrap" }}>
+                    {RANKS.map((rank) => (
+                      <button key={rank} aria-pressed={previewRank === rank} className={`chip${previewRank === rank ? " on" : ""}`} onClick={() => setPreviewRank(rank)}>{RANK_LABEL[rank]}</button>
+                    ))}
+                  </div>
+                  <p className="hint">Você começa na Academia. A cada 3 sagas, recebe o próximo uniforme.</p>
                 </div>
               </div>
             )}
@@ -293,9 +303,9 @@ export default function CreateScreen({ onBack, onCreated }: { onBack: () => void
                     ))}
                   </ul>
                   <section className="lineage-progression">
-                    <b>Evolução ocular por rank</b>
+                    <b>Evolução ocular até Jonin</b>
                     <ol>{dj.stages.map((stage) => <li key={stage}>{stage}</li>)}</ol>
-                    <small>A aparência dos olhos acompanha o estágio desbloqueado. Não existe recoloração manual.</small>
+                    <small>O dojutsu evolui em Genin, Chunin e Jonin. Kage mantém o estágio máximo.</small>
                   </section>
                   <p className="active-skill"><b>Tecla 8 — {dj.active.name}</b></p>
                 </div>}

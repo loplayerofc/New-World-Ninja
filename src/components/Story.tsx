@@ -197,7 +197,7 @@ function buildSteps(eng: GameEngine, touch: boolean): Step[] {
       body: (
         <ul>
           <li>O <b>pergaminho</b> à esquerda mostra a missão atual.</li>
-          <li><b>5 missões = 1 saga</b> (a última é falar com um NPC). <b>3 sagas = 1 rank</b>: Aluno → Genin → Chunin → Jounin.</li>
+          <li><b>5 missões = 1 saga</b> (a última é falar com um NPC). <b>3 sagas = 1 rank</b>: Academia → Genin → Chunin → Tokubetsu Jonin → Jonin → Kage.</li>
           <li>Cada saga concluída revela um <b>capítulo da história</b> (reveja no Diário, <b>J</b>).</li>
         </ul>
       ),

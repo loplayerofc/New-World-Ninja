@@ -1,10 +1,10 @@
 // Dados e regras do Narutibia (portados de shinobi-system.js / idle-engine.js / combat-core.js
 // do repositório original, agora em TypeScript e com valores ajustados para jogo ativo).
 
-export const RANKS = ["aluno", "genin", "chunin", "jounin"] as const;
+export const RANKS = ["aluno", "genin", "chunin", "tokubetsu", "jounin", "kage"] as const;
 export type Rank = (typeof RANKS)[number];
-export const RANK_LABEL: Record<Rank, string> = { aluno: "Aluno", genin: "Genin", chunin: "Chunin", jounin: "Jounin" };
-export const RANK_COLOR: Record<Rank, string> = { aluno: "#c9d1d9", genin: "#6fb7ff", chunin: "#7bd88f", jounin: "#ffb347" };
+export const RANK_LABEL: Record<Rank, string> = { aluno: "Academia", genin: "Genin", chunin: "Chunin", tokubetsu: "Tokubetsu Jonin", jounin: "Jonin", kage: "Kage" };
+export const RANK_COLOR: Record<Rank, string> = { aluno: "#c9d1d9", genin: "#ff994e", chunin: "#6fb7ff", tokubetsu: "#4bd4c7", jounin: "#ff6969", kage: "#ffcf59" };
 
 export const ELEMENTS = ["fogo", "agua", "vento", "terra", "raio", "yin", "yang"] as const;
 export type Element = (typeof ELEMENTS)[number];
@@ -393,7 +393,7 @@ export const STORY_CHAPTERS: StoryChapter[] = [
       "Já vi esse sonho antes. Foi a pior ideia que um shinobi já teve. Os fragmentos que você recuperou o impedem de chegar ao Samsara.",
       "Os olhos lendários não despertam por acaso: a Ordem os caça. Fique perto dos seus aliados e nunca baixe a guarda.",
     ],
-    tip: "Dica: ao subir de rank seu dojutsu evolui. Complete 3 sagas para ser promovido.",
+    tip: "Dica: a cada 3 sagas você recebe uma promoção até Kage. Seu dojutsu evolui em Genin, Chunin e Jonin.",
   },
   {
     title: "Capítulo 5 — O Selo da Lua",
@@ -436,9 +436,9 @@ export function villageById(id: string): Village {
 }
 
 export const HAIR_STYLES = [
-  { id: "curto", label: "Coque" },
+  { id: "curto", label: "Curto" },
   { id: "espetado", label: "Espetado" },
-  { id: "longo", label: "Franja" },
+  { id: "longo", label: "Longo" },
 ] as const;
 export type HairStyle = (typeof HAIR_STYLES)[number]["id"];
 export const HAIR_COLORS = ["#2b1d12", "#6b3f1d", "#c9a24a", "#e8e8e8", "#7a1f1f", "#2f4f7a", "#111318", "#b94a36", "#f0c9a0", "#3f6b4f", "#6e7180", "#8b5ca8"];
@@ -628,6 +628,8 @@ export const RESPEC_COST = 500;
 // ---------- Progressão do personagem ----------
 export const xpToNext = (level: number) => Math.round(40 + level * level * 2.5);
 export const rankIndex = (r: Rank) => Math.max(0, RANKS.indexOf(r));
+// Preserve the four lineage milestones independently of the six uniforms.
+export const ocularStage = (rank: Rank) => rank === "tokubetsu" ? 2 : Math.min(3, rankIndex(rank));
 export const hpMaxFor = (level: number, rank: Rank) => 100 + level * 10 + rankIndex(rank) * 25;
 export const chakraMaxFor = (level: number, rank: Rank) => 60 + level * 6 + rankIndex(rank) * 20;
 export const atkFor = (level: number, rank: Rank) => 8 + level * 1.8 + rankIndex(rank) * 3;

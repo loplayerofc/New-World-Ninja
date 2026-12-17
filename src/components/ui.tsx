@@ -195,7 +195,7 @@ export function Kbd({ children }: { children: ReactNode }) {
   return <kbd className="kbd">{children}</kbd>;
 }
 
-const RANK_CLOTH: Record<Rank, string> = { aluno: "#c9d1d9", genin: "#2a4a9a", chunin: "#3f7a4a", jounin: "#c4382a" };
+const RANK_CLOTH: Record<Rank, string> = { aluno: "#c9d1d9", genin: "#ff7922", chunin: "#247aff", tokubetsu: "#128c89", jounin: "#c4382a", kage: "#52267c" };
 export function RankEmblem({ rank, size = 72 }: { rank: Rank; size?: number }) {
   const c = RANK_COLOR[rank];
   const stars = rankIndex(rank);
@@ -217,7 +217,7 @@ export function RankEmblem({ rank, size = 72 }: { rank: Rank; size?: number }) {
         <path d="M0 5.6 V-1 M0 -1 c1.8 0 1.8 1.8 0 1.8" fill="none" stroke="#05060a" strokeWidth="1.1" strokeLinecap="round" />
       </g>
       {Array.from({ length: stars }, (_, i) => (
-        <path key={i} transform={`translate(${36 + (i - (stars - 1) / 2) * 11} 55)`} d="M0 -4 L1.2 -1.2 L4 -1 L1.9 0.9 L2.5 3.7 L0 2.2 L-2.5 3.7 L-1.9 0.9 L-4 -1 L-1.2 -1.2 Z" fill={c} />
+        <path key={i} transform={`translate(${36 + (i - (stars - 1) / 2) * 9} 55)`} d="M0 -4 L1.2 -1.2 L4 -1 L1.9 0.9 L2.5 3.7 L0 2.2 L-2.5 3.7 L-1.9 0.9 L-4 -1 L-1.2 -1.2 Z" fill={c} />
       ))}
     </svg>
   );

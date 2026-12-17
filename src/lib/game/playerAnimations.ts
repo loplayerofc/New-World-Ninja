@@ -1,3 +1,4 @@
+import { classicMotion } from "./classicPlayer";
 import { mk, type Sheet } from "./art";
 
 export type SkillAnimationNumber = 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | 11 | 12;
@@ -246,9 +247,12 @@ function poseOffset(id: PlayerAnimation, frame: number, dir: number, cell: numbe
 
 function bakeAnimationClip(base: Sheet, definition: ClipDefinition): AnimationClip {
   const cell = base.cell;
-  // The classic sheet already contains the vertical motion of both strides.
-  const stride = base.classic && (definition.id === "walk" || definition.id === "run");
-  if (stride) return { sheet: base, frames: 4, fps: definition.fps, loop: true };
+  const authored = classicMotion(base, definition.id);
+  if (authored) {
+    const fps = definition.id === "attack" ? 13 : definition.id === "dash" ? 12
+      : definition.id.startsWith("skill") ? 10 : definition.fps;
+    return { sheet: authored, frames: 4, fps, loop: definition.loop };
+  }
   const [canvas, g] = mk(definition.frames * cell, 4 * cell);
   g.clearRect(0, 0, canvas.width, canvas.height);
   g.imageSmoothingEnabled = false;

@@ -33,6 +33,7 @@ import {
   newTree,
   pointsFree,
   rankIndex,
+  ocularStage,
   xpToNext,
   type BotConfig,
   type DropTable,
@@ -341,7 +342,7 @@ export class GameEngine {
     for (const e of ELEMENTS) masterySum += s.tree.mastery[e];
     const mult = 1 + 0.1 * s.tree.equipped.passiva.length + 0.02 * masterySum;
     const fx = DOJUTSUS[s.dojutsu ?? "nenhum"].fx;
-    const djk = 1 + (fx.chakraP ?? 0) + (fx.chakraPR ?? 0) * rankIndex(s.rank);
+    const djk = 1 + (fx.chakraP ?? 0) + (fx.chakraPR ?? 0) * ocularStage(s.rank);
     this.mods = aggregate(s.tree.nodes ?? nodesFromMastery(s.tree.mastery));
     const m = this.mods;
     this.stats = {
@@ -356,7 +357,7 @@ export class GameEngine {
     return DOJUTSUS[this.save.dojutsu ?? "nenhum"];
   }
   get djStage(): number {
-    return rankIndex(this.save.rank);
+    return ocularStage(this.save.rank);
   }
   get djActive(): boolean {
     return this.now < this.djUntil;
@@ -1140,6 +1141,7 @@ export class GameEngine {
       if (t.sagas % TUNE.SAGAS_PER_RANK === 0) {
         const next = RANKS[rankIndex(s.rank) + 1];
         if (next) {
+          const oldStage = this.djStage;
           s.rank = next;
           t.ranks++;
           this.recompute();
@@ -1147,10 +1149,10 @@ export class GameEngine {
           s.chakra = this.stats.chakraMax;
           this.toast(`Novo rank: ${RANK_LABEL[next]}`, "Seu uniforme mudou. +2 pontos shuriken.", "rank");
           this.log(`Você foi promovido a ${RANK_LABEL[next]}!`, "quest");
-          if (s.dojutsu && s.dojutsu !== "nenhum") {
+          if (this.djStage > oldStage && s.dojutsu && s.dojutsu !== "nenhum") {
             const dj = DOJUTSUS[s.dojutsu];
-            this.toast(dj.stages[rankIndex(next)], `Seu ${dj.name} evoluiu!`, "rank");
-            this.log(`Seu ${dj.name} despertou um novo estágio: ${dj.stages[rankIndex(next)]}.`, "quest");
+            this.toast(dj.stages[this.djStage], `Seu ${dj.name} evoluiu!`, "rank");
+            this.log(`Seu ${dj.name} despertou um novo estágio: ${dj.stages[this.djStage]}.`, "quest");
           }
           this.sfx("rank");
           this.emit({ t: "look" });
