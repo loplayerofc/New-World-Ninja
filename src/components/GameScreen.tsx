@@ -1,3 +1,4 @@
+import { loadClassic } from "@/lib/game/classicPlayer";
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
   ELEMENT_COLOR,
@@ -144,7 +145,7 @@ export default function GameScreen({ charId, save, onExit }: { charId: string; s
       try {
         // dá um respiro ao navegador para pintar a tela de carregamento antes de gerar o mundo
         await new Promise((r) => setTimeout(r, 30));
-        const [world] = await Promise.all([World.load(), loadKit()]);
+        const [world] = await Promise.all([World.load(), loadKit(), save.look.sprite === "classic" ? loadClassic() : undefined]);
         const drops = dropTable as unknown as DropTable;
         if (stop) return;
         const atlas = createAtlas();

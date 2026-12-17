@@ -463,7 +463,11 @@ export class Renderer {
         : timedAction ?? (eng.djActive && !moving ? "buff" : moving ? (eng.held.dx || eng.held.dy ? "run" : "walk") : "idle");
       const clip = sheet.clips[action];
       const elapsed = timedAction || p.dead ? now - p.visualStarted : now;
-      const frame = animationFrame(clip, elapsed);
+      // Each tile consumes a half-cycle. Anchor the foot to the same clock as renderPos.
+      const stride = clip.sheet.classic && (action === "walk" || action === "run");
+      const frame = stride
+        ? (p.walkPhase ? 0 : 2) + Number(eng.now - p.t0 >= p.dur / 2)
+        : animationFrame(clip, elapsed);
       out.push({
         row: Math.round(rp.y),
         draw: (sxf, syf) => {
