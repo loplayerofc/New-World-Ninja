@@ -56,6 +56,7 @@ import {
 import { World, hash2, type PathStep, type SpawnPoint } from "./world";
 import { zonesForMonsters } from "./locations";
 import { TREE, aggregate, nodesFromMastery, type Mods } from "./skilltree";
+import type { PlayerAnimation } from "./playerAnimations";
 
 export type Dir = 0 | 1 | 2 | 3; // S, W, E, N
 
@@ -151,6 +152,10 @@ export interface Player extends Mover {
   lastCombat: number;
   pendingTalk: string | null;
   walkPhase: number;
+  /** Visual-only state; never serialized and never changes combat timing. */
+  visualAction: PlayerAnimation | null;
+  visualStarted: number;
+  visualUntil: number;
 }
 export interface Monster extends Mover {
   uid: number;
@@ -256,9 +261,6 @@ export class GameEngine {
   travels = 0;
   casts = 0;
   dashCdMax = 3200;
-  combo = 0;
-  comboUntil = 0;
-  bestCombo = 0;
   zone = "";
   private accZone = 0;
   dayPhase: number;
@@ -284,6 +286,7 @@ export class GameEngine {
     this.p = {
       x: start.x, y: start.y, fx: start.x, fy: start.y, t0: -1000, dur: 1, dir: 0,
       path: [], castUntil: 0, invulnUntil: 0, dead: false, deadAt: 0, lastCombat: -10000, pendingTalk: null, walkPhase: 0,
+      visualAction: null, visualStarted: 0, visualUntil: 0,
     };
     if (save.hp <= 0) save.hp = this.stats.hpMax;
     save.hp = Math.min(save.hp, this.stats.hpMax);
@@ -307,6 +310,12 @@ export class GameEngine {
   }
   sfx(name: SfxName) {
     this.emit({ t: "sfx", name });
+  }
+  private playPlayerAnimation(animation: PlayerAnimation, duration: number) {
+    if (this.p.dead && animation !== "death") return;
+    this.p.visualAction = animation;
+    this.p.visualStarted = this.now;
+    this.p.visualUntil = this.now + duration;
   }
   toast(title: string, sub: string | undefined, kind: "level" | "quest" | "rank" | "loot" | "info" | "saga") {
     this.emit({ t: "toast", title, sub, kind });
@@ -355,9 +364,6 @@ export class GameEngine {
   }
   get djShowHp(): boolean {
     return this.djActive && !!this.dj.fx.showHp;
-  }
-  get comboWindow(): number {
-    return 9000 + (this.mods.combo ?? 0) * 1000;
   }
   get djRemaining(): number {
     return Math.max(0, this.djUntil - this.now);
@@ -660,7 +666,6 @@ export class GameEngine {
       this.accZone = 0;
       this.checkZone();
     }
-    if (this.combo > 0 && this.now > this.comboUntil) this.combo = 0;
     this.accAuto += dt;
     if (this.accAuto > 260) {
       this.accAuto = 0;
@@ -722,6 +727,7 @@ export class GameEngine {
     p.path = [];
     this.faceTo(p, p.x + dx, p.y + dy);
     this.startStep(p, ox + dx * n, oy + dy * n, 120);
+    this.playPlayerAnimation("dash", 340);
     p.fx = from.x;
     p.fy = from.y;
     p.invulnUntil = Math.max(p.invulnUntil, this.now + 520);
@@ -748,7 +754,19 @@ export class GameEngine {
       return;
     }
     this.regen(dt);
-    if (this.target && (this.target.dying || dist(this.target, p) > 16)) this.target = null;
+    if (
+      this.target &&
+      (
+        this.target.dying ||
+        dist(this.target, p) > 16 ||
+        (this.autoHunt && (
+          this.target.spawn.regionId !== this.world.huntRegionAt(p.x, p.y) ||
+          this.world.huntRegionAt(this.target.x, this.target.y) !== this.world.huntRegionAt(p.x, p.y)
+        ))
+      )
+    ) {
+      this.target = null;
+    }
 
     const ready = this.now >= p.t0 + p.dur;
     if (ready) {
@@ -777,7 +795,16 @@ export class GameEngine {
         const d = dist(t, p);
         const want = this.autoHunt ? 3 : 4;
         if (d > RANGE - 1 || (d > want && this.autoHunt)) {
-          const path = this.world.findPath(p.x, p.y, t.x, t.y, 30, (x, y) => this.occupied(x, y, p), want);
+          const regionId = this.autoHunt ? this.world.huntRegionAt(p.x, p.y) : "";
+          const path = this.world.findPath(
+            p.x,
+            p.y,
+            t.x,
+            t.y,
+            30,
+            (x, y) => this.occupied(x, y, p) || (this.autoHunt && this.world.huntRegionAt(x, y) !== regionId),
+            want,
+          );
           if (path && path.length) {
             const n = path[0];
             this.faceTo(p, n.x, n.y);
@@ -812,7 +839,8 @@ export class GameEngine {
     for (const m of this.monsters) {
       if (m.dying === 0 && dist(m, p) > ACT + 12) {
         m.spawn.alive = false;
-        m.spawn.respawnAt = this.now + 1000;
+        // Ao descarregar a área, espaça a reposição para evitar todos os pontos ressurgindo juntos.
+        m.spawn.respawnAt = this.now + 2500 + Math.random() * 3500;
         m.dying = -1;
       }
     }
@@ -907,6 +935,7 @@ export class GameEngine {
     const dmg = Math.max(1, Math.round(dmgRaw * (1 - (this.mods.dr ?? 0))));
     s.hp = Math.max(0, s.hp - dmg);
     this.p.lastCombat = this.now;
+    this.playPlayerAnimation("damage", 300);
     this.text(this.p.x + 0.5, this.p.y, `-${dmg}`, "#ff5a5a");
     this.burst(this.p.x + 0.5, this.p.y + 0.4, "#ff4040", 6, 2, false, 2);
     this.shake = Math.min(1, this.shake + 0.35);
@@ -918,6 +947,7 @@ export class GameEngine {
     const p = this.p;
     p.dead = true;
     p.deadAt = this.now;
+    this.playPlayerAnimation("death", 900);
     p.path = [];
     this.target = null;
     this.autoHunt = false;
@@ -932,6 +962,9 @@ export class GameEngine {
     p.x = p.fx = spot.x;
     p.y = p.fy = spot.y;
     p.dead = false;
+    p.visualAction = null;
+    p.visualUntil = 0;
+    p.visualStarted = this.now;
     p.invulnUntil = this.now + 2500;
     this.save.hp = this.stats.hpMax;
     this.save.chakra = this.stats.chakraMax;
@@ -1013,7 +1046,7 @@ export class GameEngine {
     m.dying = this.now;
     m.hp = 0;
     m.spawn.alive = false;
-    m.spawn.respawnAt = this.now + 14000 + Math.random() * 8000;
+    m.spawn.respawnAt = this.now + 9000 + Math.random() * 6000;
     const rp = this.renderPos(m);
     this.poof(rp.x + 0.5, rp.y + 0.5);
     const s = this.save;
@@ -1021,19 +1054,11 @@ export class GameEngine {
     const ryo = (m.def.ryo[0] + Math.floor(Math.random() * (m.def.ryo[1] - m.def.ryo[0] + 1))) * (m.elite ? 3 : 1);
     s.ryo += ryo;
     this.text(rp.x + 0.5, rp.y - 0.6, `+${ryo} ryo`, "#ffd75a");
-    // combo: abates seguidos (janela de 9 s) aumentam o XP em até +50%
-    this.combo = this.now < this.comboUntil ? this.combo + 1 : 1;
-    this.comboUntil = this.now + this.comboWindow;
-    this.bestCombo = Math.max(this.bestCombo, this.combo);
-    const bonus = Math.min(0.5, (this.combo - 1) * 0.05);
-    const xp = Math.round(m.def.xp * (m.elite ? 3 : 1) * (1 + bonus));
+    const xp = Math.round(m.def.xp * (m.elite ? 3 : 1));
     this.log(
-      `${m.elite ? "★ ELITE " : ""}${m.def.name} derrotado. +${xp} XP${bonus > 0 ? ` (combo +${Math.round(bonus * 100)}%)` : ""}, +${ryo} ryo.`,
+      `${m.elite ? "★ ELITE " : ""}${m.def.name} derrotado. +${xp} XP, +${ryo} ryo.`,
       m.elite ? "loot" : "combat",
     );
-    if (this.combo > 1 && this.combo % 5 === 0) {
-      this.text(rp.x + 0.5, rp.y - 1.1, `COMBO x${this.combo}!`, "#ff9a3a", true);
-    }
     if (m.elite) {
       this.toast("Elite derrotado!", "Recompensa rara garantida", "loot");
       this.rollEtapaDrop(true);
@@ -1081,6 +1106,7 @@ export class GameEngine {
   }
 
   completeMission() {
+    this.playPlayerAnimation("victory", 1050);
     const s = this.save;
     const run = s.run;
     const t = s.tree;
@@ -1228,6 +1254,7 @@ export class GameEngine {
       if (!t) return false;
       this.faceTo(p, t.x, t.y);
       p.castUntil = this.now + 220;
+      this.playPlayerAnimation("attack", 310);
       this.setCd(0, 850);
       this.gcdUntil = 0;
       this.sfx("kunai");
@@ -1289,6 +1316,7 @@ export class GameEngine {
     s.chakra -= cost;
     this.setCd(slot, 3200);
     p.castUntil = this.now + 380;
+    this.playPlayerAnimation(`skill${ELEMENTS.indexOf(el) + 1}` as PlayerAnimation, 520);
     p.lastCombat = this.now;
     const col = ELEMENT_COLOR[el];
     if (t) this.faceTo(p, t.x, t.y);
@@ -1415,6 +1443,7 @@ export class GameEngine {
     const big = f.tier === 3;
     this.setCd(slot, big ? 14000 : 9000);
     p.castUntil = this.now + 500;
+    this.playPlayerAnimation(slot === 3 ? "skill8" : "skill9", big ? 760 : 620);
     p.lastCombat = this.now;
     this.log(`${f.name}: ${f.jutsu}!`, "combat");
     this.sfx("fusion");
@@ -1454,6 +1483,7 @@ export class GameEngine {
     const rp = this.renderPos(p);
     p.castUntil = this.now + 400;
     if (fx.chakraBackA) {
+      this.playPlayerAnimation("skill12", 620);
       const gain = Math.round(this.stats.chakraMax * fx.chakraBackA);
       s.chakra = Math.min(this.stats.chakraMax, s.chakra + gain);
       this.text(rp.x + 0.5, rp.y - 0.3, `+${gain} chakra`, "#7aa8ff");
@@ -1463,6 +1493,7 @@ export class GameEngine {
       return true;
     }
     this.djUntil = this.now + (dj.active.dur + 3 * st + (this.mods.djDur ?? 0)) * 1000;
+    this.playPlayerAnimation("skill10", 700);
     this.fx.push({ k: "ring", x: rp.x + 0.5, y: rp.y + 0.7, r: fx.blastR ?? 5, color: dj.color, t0: this.now, dur: 900 });
     this.burst(rp.x + 0.5, rp.y + 0.4, dj.color, 22, 3.2);
     this.flash = Math.max(this.flash, 0.3);
@@ -1498,6 +1529,7 @@ export class GameEngine {
     const p = this.p;
     s.chakra -= cost;
     this.setCd(5, 12000);
+    this.playPlayerAnimation("skill11", 420);
     this.sfx("kawarimi");
     const rp = this.renderPos(p);
     this.fx.push({ k: "log", x: rp.x + 0.5, y: rp.y + 0.5, t0: this.now, dur: 2600 });
@@ -1649,6 +1681,7 @@ export class GameEngine {
       s.hp = Math.min(this.stats.hpMax, s.hp + e.hp);
       s.chakra = Math.min(this.stats.chakraMax, s.chakra + e.chakra);
       this.consume(idx);
+      this.playPlayerAnimation("skill12", 420);
       const rp = this.renderPos(this.p);
       if (e.hp) {
         this.text(rp.x + 0.5, rp.y - 0.2, `+${e.hp}`, "#6dff8a");
@@ -1903,9 +1936,13 @@ export class GameEngine {
     const s = this.save;
     const p = this.p;
     const c = this.bot;
+    const regionId = this.world.huntRegionAt(p.x, p.y);
     const hpPct = (s.hp / this.stats.hpMax) * 100;
     const ckPct = (s.chakra / this.stats.chakraMax) * 100;
-    const nearCount = (r: number) => this.monsters.filter((m) => !m.dying && dist(m, p) <= r).length;
+    const nearCount = (r: number) =>
+      this.monsters.filter(
+        (m) => !m.dying && m.spawn.regionId === regionId && this.world.huntRegionAt(m.x, m.y) === regionId && dist(m, p) <= r,
+      ).length;
 
     // ---- sobrevivência
     if (c.kawarimiHp && hpPct < c.kawarimiHp && nearCount(2) > 0 && this.now >= this.cdEnd[5] && s.chakra >= 10) {
@@ -1921,24 +1958,31 @@ export class GameEngine {
       }
     }
 
-    // ---- alvo
+    // ---- alvo: só monstros originados na região em que o jogador está agora
     const mi = this.mission;
     const wanted = mi.type === "kill" ? mi.monsters ?? [] : [];
     const R = c.range;
-    if (!this.target || this.target.dying || dist(this.target, p) > R + 2) {
+    const targetInvalid =
+      !this.target ||
+      this.target.dying ||
+      this.target.spawn.regionId !== regionId ||
+      this.world.huntRegionAt(this.target.x, this.target.y) !== regionId ||
+      (c.ignoreElite && this.target.elite) ||
+      dist(this.target, p) > R + 2;
+    if (targetInvalid) {
+      this.target = null;
       let best: Monster | null = null;
       let bs = 1e9;
       for (const m of this.monsters) {
-        if (m.dying) continue;
+        if (m.dying || m.spawn.regionId !== regionId || this.world.huntRegionAt(m.x, m.y) !== regionId) continue;
         if (c.ignoreElite && m.elite) continue;
         const d = dist(m, p);
         if (d > R) continue;
-        const isWanted = wanted.length === 0 || wanted.includes(m.def.id);
-        let sc = d + (isWanted ? 0 : 8);
-        if (!c.keepCombo) {
-          if (c.prefer === "elite" && m.elite) sc -= 12;
-          else if (c.prefer === "weak") sc = m.hp / 12 + d * 0.5 + (isWanted ? 0 : 8);
-        }
+        const isWanted = wanted.includes(m.def.id);
+        let sc = d;
+        if (c.prefer === "mission" && wanted.length && !isWanted) sc += 8;
+        if (c.prefer === "elite" && m.elite) sc -= 12;
+        if (c.prefer === "weak") sc = m.hp / 12 + d * 0.5 + (wanted.length && !isWanted ? 8 : 0);
         if (sc < bs) {
           bs = sc;
           best = m;
@@ -1953,7 +1997,9 @@ export class GameEngine {
       if (c.healHp && hpPct < c.healHp) this.autoHeal();
       if (d <= 7) {
         const reserve = (c.reserveCk / 100) * this.stats.chakraMax;
-        const groupN = this.monsters.filter((m) => !m.dying && dist(m, t) <= 2).length;
+        const groupN = this.monsters.filter(
+          (m) => !m.dying && m.spawn.regionId === regionId && this.world.huntRegionAt(m.x, m.y) === regionId && dist(m, t) <= 2,
+        ).length;
         const SLOT: Record<string, number> = { f1: 3, f2: 4, e1: 1, e2: 2 };
         for (const key of c.order) {
           const slot = SLOT[key];
@@ -1979,38 +2025,40 @@ export class GameEngine {
       return;
     }
 
-    // ---- sem alvos: vai até o acampamento mais próximo dos monstros da missão
+    // ---- sem alvos: procura pontos de respawn somente na região atual
     if (p.path.length || this.now < p.t0 + p.dur) return;
     let best: SpawnPoint | null = null;
-    let bd = 1e9;
+    let bs = 1e9;
     for (const sp of this.world.spawns) {
-      if (wanted.length && !wanted.includes(sp.type)) continue;
+      if (sp.regionId !== regionId) continue;
       const d = dist(sp, p);
       if (d < 6 || d > 44) continue;
-      if (d < bd) {
-        bd = d;
+      const isWanted = wanted.includes(sp.type);
+      let score = d;
+      if (c.prefer === "mission" && wanted.length && !isWanted) score += 8;
+      if (score < bs) {
+        bs = score;
         best = sp;
       }
     }
     if (best) {
-      const path = this.world.findPath(p.x, p.y, best.x, best.y, 48, (x, y) => this.occupied(x, y, p), 3);
+      const path = this.world.findPath(
+        p.x,
+        p.y,
+        best.x,
+        best.y,
+        48,
+        (x, y) => this.occupied(x, y, p) || this.world.huntRegionAt(x, y) !== regionId,
+        3,
+      );
       if (path && path.length) {
         p.path = path.slice(0, 20);
         return;
       }
     }
-    // nada por perto: viaja para a zona certa
-    if (c.autoTravel && wanted.length && this.now - p.lastCombat > 4500 && this.now >= this.travelCdUntil) {
-      const z = this.zoneForMonsters(wanted);
-      if (z && dist(p, z) > (z.r ?? 30) * 0.8) {
-        this.log(`Caça automática: indo para ${z.label}.`, "system");
-        this.travel(z.id);
-        return;
-      }
-    }
     if (this.now - this.autoNote > 8000) {
       this.autoNote = this.now;
-      this.log("Caça automática: nenhum alvo da missão por perto. Aguarde o respawn ou use a Viagem rápida (B).", "system");
+      this.log(`Caça automática: nenhum monstro da região atual (${this.zone || "área"}) por perto. Aguarde o respawn local ou viaje manualmente para outra região.`, "system");
     }
   }
 

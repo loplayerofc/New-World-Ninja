@@ -262,9 +262,9 @@ export function HelpPanel({ onClose }: { onClose: () => void }) {
         <li><Kbd>WASD</Kbd> / setas — andar · clique no chão — ir até lá</li>
         <li>Clique num inimigo ou <Kbd>Tab</Kbd> — mirar. Com alvo, você lança kunais sozinho.</li>
         <li><Kbd>1</Kbd> kunai · <Kbd>2</Kbd>/<Kbd>3</Kbd> jutsus elementais · <Kbd>4</Kbd>/<Kbd>5</Kbd> (<Kbd>F1</Kbd>/<Kbd>F2</Kbd>) fusões · <Kbd>6</Kbd> Kawarimi · <Kbd>7</Kbd> poção</li>
-        <li><Kbd>H</Kbd> — caça automática (mata os alvos da missão e usa jutsus)</li>
+        <li><Kbd>H</Kbd> — caça automática restrita à região atual; prioriza os alvos da missão locais e usa jutsus</li>
         <li><Kbd>Shift</Kbd> / <Kbd>Q</Kbd> — <b>Shunshin</b>: avanço relâmpago de 4 tiles com esquiva (12 chakra, recarga 3 s)</li>
-        <li><b>Combo</b>: abates em sequência (janela de 9 s) dão até +50% de XP. <b className="yellow">★ Elite</b> (aura dourada) tem 2,6× vida, mas solta loot raro garantido e 3× recompensas.</li>
+        <li><b className="yellow">★ Elite</b> (aura dourada) tem 2,6× vida, mas solta loot raro garantido e 3× recompensas.</li>
         <li><Kbd>N</Kbd> — mapa do mundo · <Kbd>O</Kbd> — configurações (volume, backup, controles touch)</li>
         <li><Kbd>J</Kbd> — <b>Diário</b>: objetivo atual, capítulos da história e <b>rever o tutorial</b>. Cada saga concluída revela um capítulo.</li>
         <li><Kbd>8</Kbd> / <Kbd>V</Kbd> — habilidade do seu <b>dojutsu</b> (Sharingan, Byakugan, Rinnegan, Tenseigan, Jōgan) ou Foco Shinobi.</li>

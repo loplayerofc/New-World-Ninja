@@ -18,8 +18,9 @@ import {
   type Element,
   type Look,
 } from "@/lib/game/constants";
-import { bakeHumanoid } from "@/lib/game/art";
+import { bakeHumanoid, type Sheet } from "@/lib/game/art";
 import { playerSpec } from "@/lib/game/sprites";
+import { animationFrame, bakePlayerAnimationClip, type PlayerAnimation } from "@/lib/game/playerAnimations";
 import { kitPlayer, kitReady, loadKit } from "@/lib/game/kit";
 import { loadModularKit, modularKitReady, modularPlayer } from "@/lib/game/modularKit";
 import { createCharacter } from "@/lib/client";
@@ -29,6 +30,58 @@ import { DojutsuIcon, ElementIcon, Icon } from "./icons";
 
 const STEPS = ["Aparência", "Linhagem", "Elementos"];
 
+function PlayerPreviewCanvas({
+  sheet,
+  action,
+  dir,
+  restartToken,
+}: {
+  sheet: Sheet | null;
+  action: PlayerAnimation;
+  dir: number;
+  restartToken: number;
+}) {
+  const canvasRef = useRef<HTMLCanvasElement>(null);
+
+  useEffect(() => {
+    const canvas = canvasRef.current;
+    if (!canvas || !sheet) return;
+    const context = canvas.getContext("2d");
+    if (!context) return;
+
+    const clip = bakePlayerAnimationClip(sheet, action);
+    const startedAt = performance.now();
+    let request = 0;
+    let lastFrame = -1;
+    context.imageSmoothingEnabled = false;
+
+    const draw = (now: number) => {
+      const frame = animationFrame(clip, now - startedAt);
+      if (frame !== lastFrame) {
+        context.clearRect(0, 0, canvas.width, canvas.height);
+        context.drawImage(
+          clip.sheet.canvas,
+          frame * clip.sheet.cell,
+          dir * clip.sheet.cell,
+          clip.sheet.cell,
+          clip.sheet.cell,
+          0,
+          0,
+          canvas.width,
+          canvas.height,
+        );
+        lastFrame = frame;
+      }
+      if (clip.loop || frame < clip.frames - 1) request = requestAnimationFrame(draw);
+    };
+
+    request = requestAnimationFrame(draw);
+    return () => cancelAnimationFrame(request);
+  }, [sheet, action, dir, restartToken]);
+
+  return <canvas ref={canvasRef} width={224} height={224} className="pixel" aria-label={`Prévia animada: ${action}`} />;
+}
+
 export default function CreateScreen({ onBack, onCreated }: { onBack: () => void; onCreated: (id: string, save: SaveData) => void }) {
   const [step, setStep] = useState(0);
   const [name, setName] = useState("");
@@ -37,11 +90,11 @@ export default function CreateScreen({ onBack, onCreated }: { onBack: () => void
   const [cat, setCat] = useState<LineageKind>("comum");
   const [picks, setPicks] = useState<Element[]>(["fogo", "raio"]);
   const [dir, setDir] = useState(0);
-  const [frame, setFrame] = useState(0);
+  const [previewAction, setPreviewAction] = useState<PlayerAnimation>("idle");
+  const [previewRestart, setPreviewRestart] = useState(0);
   const [err, setErr] = useState("");
   const [busy, setBusy] = useState(false);
   const [kitOn, setKitOn] = useState(kitReady());
-  const cv = useRef<HTMLCanvasElement>(null);
 
   const dj = DOJUTSUS[dojutsu];
   const finalLook: Look = useMemo(() => ({ ...look, eyeColor: dj.eye || look.eyeColor }), [look, dj.eye]);
@@ -59,22 +112,19 @@ export default function CreateScreen({ onBack, onCreated }: { onBack: () => void
       active = false;
     };
   }, []);
-  useEffect(() => {
-    const t = setInterval(() => setFrame((f) => (f + 1) % 3), 420);
-    return () => clearInterval(t);
-  }, []);
-  useEffect(() => {
-    const c = cv.current;
-    if (!c || !sheet) return;
-    const g = c.getContext("2d")!;
-    g.imageSmoothingEnabled = false;
-    g.clearRect(0, 0, c.width, c.height);
-    g.drawImage(sheet.canvas, frame * sheet.cell, dir * sheet.cell, sheet.cell, sheet.cell, 0, 0, c.width, c.height);
-  }, [sheet, dir, frame]);
-
   const nameOk = /^[A-Za-zÀ-ÿ]+( [A-Za-zÀ-ÿ]+)*$/.test(name.trim()) && name.trim().length >= 3 && name.trim().length <= 20;
   const picksOk = picks.length === dj.free;
   const chosen = startElements(dojutsu, picks);
+  const previewElement = chosen[0] ?? "fogo";
+  const previewActions: { id: PlayerAnimation; label: string }[] = [
+    { id: "idle", label: "Parado" },
+    { id: "walk", label: "Andar" },
+    { id: "run", label: "Correr" },
+    { id: "attack", label: "Ataque" },
+    { id: `skill${ELEMENTS.indexOf(previewElement) + 1}` as PlayerAnimation, label: `Jutsu: ${ELEMENT_LABEL[previewElement]}` },
+    { id: "dash", label: "Shunshin" },
+  ];
+  const selectedPreview = previewActions.find((action) => action.id === previewAction) ?? previewActions[0];
 
   function pickDojutsu(id: DojutsuId) {
     const d = DOJUTSUS[id];
@@ -88,6 +138,11 @@ export default function CreateScreen({ onBack, onCreated }: { onBack: () => void
       if (cur.length >= dj.free) return [...cur.slice(1), e].slice(-dj.free);
       return [...cur, e];
     });
+  }
+
+  function selectPreviewAction(animation: PlayerAnimation) {
+    setPreviewAction(animation);
+    setPreviewRestart((token) => token + 1);
   }
 
   function next() {
@@ -134,9 +189,33 @@ export default function CreateScreen({ onBack, onCreated }: { onBack: () => void
         <div className="wiz-body">
           <aside className="wiz-preview" style={{ ["--accent" as string]: dj.id === "nenhum" ? village.accent : dj.color }}>
             <div className="preview-stage">
-              <canvas ref={cv} width={224} height={224} className="pixel" />
+              <PlayerPreviewCanvas sheet={sheet} action={selectedPreview.id} dir={dir} restartToken={previewRestart} />
               <div className="preview-shadow" />
             </div>
+            <section className="preview-actions" aria-label="Prévia das animações do personagem">
+              <div className="preview-actions-head">
+                <span>Movimentos</span>
+                <small>21 clipes de personagem</small>
+              </div>
+              <div className="preview-action-buttons" role="group" aria-label="Escolha uma animação">
+                {previewActions.map((action) => (
+                  <button
+                    key={action.id}
+                    type="button"
+                    className={selectedPreview.id === action.id ? "on" : ""}
+                    aria-pressed={selectedPreview.id === action.id}
+                    title={`Reproduzir ${action.label.toLowerCase()}`}
+                    onClick={() => selectPreviewAction(action.id)}
+                  >
+                    {action.label}
+                  </button>
+                ))}
+              </div>
+              <div className="preview-action-current" aria-live="polite">
+                <i />
+                <span>Prévia: <b>{selectedPreview.label}</b></span>
+              </div>
+            </section>
             <div className="preview-dirs">
               {["↓", "←", "→", "↑"].map((a, i) => (
                 <button key={i} className={dir === i ? "on" : ""} onClick={() => setDir(i)}>{a}</button>

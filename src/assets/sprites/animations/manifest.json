@@ -1,0 +1,202 @@
+{
+  "source": "Konoha Genin default look",
+  "cell": 64,
+  "directions": [
+    "south",
+    "west",
+    "east",
+    "north"
+  ],
+  "drawSize": 32,
+  "clips": {
+    "idle": {
+      "file": "idle.png",
+      "width": 256,
+      "height": 256,
+      "frames": 4,
+      "fps": 4,
+      "loop": true,
+      "bytes": 8390
+    },
+    "walk": {
+      "file": "walk.png",
+      "width": 256,
+      "height": 256,
+      "frames": 4,
+      "fps": 9,
+      "loop": true,
+      "bytes": 12611
+    },
+    "run": {
+      "file": "run.png",
+      "width": 384,
+      "height": 256,
+      "frames": 6,
+      "fps": 14,
+      "loop": true,
+      "bytes": 14755
+    },
+    "attack": {
+      "file": "attack.png",
+      "width": 320,
+      "height": 256,
+      "frames": 5,
+      "fps": 16,
+      "loop": false,
+      "bytes": 13119
+    },
+    "skill1": {
+      "file": "skill1.png",
+      "width": 384,
+      "height": 256,
+      "frames": 6,
+      "fps": 14,
+      "loop": false,
+      "bytes": 13181
+    },
+    "skill2": {
+      "file": "skill2.png",
+      "width": 384,
+      "height": 256,
+      "frames": 6,
+      "fps": 14,
+      "loop": false,
+      "bytes": 13445
+    },
+    "skill3": {
+      "file": "skill3.png",
+      "width": 384,
+      "height": 256,
+      "frames": 6,
+      "fps": 14,
+      "loop": false,
+      "bytes": 13509
+    },
+    "skill4": {
+      "file": "skill4.png",
+      "width": 384,
+      "height": 256,
+      "frames": 6,
+      "fps": 14,
+      "loop": false,
+      "bytes": 13645
+    },
+    "skill5": {
+      "file": "skill5.png",
+      "width": 384,
+      "height": 256,
+      "frames": 6,
+      "fps": 14,
+      "loop": false,
+      "bytes": 13479
+    },
+    "skill6": {
+      "file": "skill6.png",
+      "width": 384,
+      "height": 256,
+      "frames": 6,
+      "fps": 14,
+      "loop": false,
+      "bytes": 13269
+    },
+    "skill7": {
+      "file": "skill7.png",
+      "width": 384,
+      "height": 256,
+      "frames": 6,
+      "fps": 14,
+      "loop": false,
+      "bytes": 13356
+    },
+    "skill8": {
+      "file": "skill8.png",
+      "width": 384,
+      "height": 256,
+      "frames": 6,
+      "fps": 14,
+      "loop": false,
+      "bytes": 13402
+    },
+    "skill9": {
+      "file": "skill9.png",
+      "width": 384,
+      "height": 256,
+      "frames": 6,
+      "fps": 14,
+      "loop": false,
+      "bytes": 13321
+    },
+    "skill10": {
+      "file": "skill10.png",
+      "width": 384,
+      "height": 256,
+      "frames": 6,
+      "fps": 14,
+      "loop": false,
+      "bytes": 13317
+    },
+    "skill11": {
+      "file": "skill11.png",
+      "width": 384,
+      "height": 256,
+      "frames": 6,
+      "fps": 14,
+      "loop": false,
+      "bytes": 13649
+    },
+    "skill12": {
+      "file": "skill12.png",
+      "width": 384,
+      "height": 256,
+      "frames": 6,
+      "fps": 14,
+      "loop": false,
+      "bytes": 13368
+    },
+    "dash": {
+      "file": "dash.png",
+      "width": 320,
+      "height": 256,
+      "frames": 5,
+      "fps": 18,
+      "loop": false,
+      "bytes": 14006
+    },
+    "damage": {
+      "file": "damage.png",
+      "width": 192,
+      "height": 256,
+      "frames": 3,
+      "fps": 12,
+      "loop": false,
+      "bytes": 10005
+    },
+    "death": {
+      "file": "death.png",
+      "width": 384,
+      "height": 256,
+      "frames": 6,
+      "fps": 7,
+      "loop": false,
+      "bytes": 25974
+    },
+    "victory": {
+      "file": "victory.png",
+      "width": 384,
+      "height": 256,
+      "frames": 6,
+      "fps": 8,
+      "loop": false,
+      "bytes": 13241
+    },
+    "buff": {
+      "file": "buff.png",
+      "width": 384,
+      "height": 256,
+      "frames": 6,
+      "fps": 8,
+      "loop": true,
+      "bytes": 9537
+    }
+  }
+}

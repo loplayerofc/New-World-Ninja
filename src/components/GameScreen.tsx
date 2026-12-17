@@ -144,7 +144,7 @@ export default function GameScreen({ charId, save, onExit }: { charId: string; s
       try {
         // dá um respiro ao navegador para pintar a tela de carregamento antes de gerar o mundo
         await new Promise((r) => setTimeout(r, 30));
-        const world = await World.load();
+        const [world] = await Promise.all([World.load(), loadKit()]);
         const drops = dropTable as unknown as DropTable;
         if (stop) return;
         const atlas = createAtlas();
@@ -557,15 +557,6 @@ export default function GameScreen({ charId, save, onExit }: { charId: string; s
             })()}
             <small className="quest-foot">Etapa {mission.number}/{TUNE.MISSIONS_PER_SAGA} · {pointsFree(s.tree)} pontos shuriken</small>
           </div>
-
-          {/* ------------------------------------------------ combo */}
-          {eng.combo > 1 && (
-            <div className="hud hud-combo" key={eng.combo}>
-              <b>COMBO x{eng.combo}</b>
-              <span>+{Math.round(Math.min(0.5, (eng.combo - 1) * 0.05) * 100)}% XP</span>
-              <i style={{ width: `${Math.max(0, Math.min(100, ((eng.comboUntil - eng.now) / eng.comboWindow) * 100))}%` }} />
-            </div>
-          )}
 
           {/* ------------------------------------------------ log */}
           <div className="hud hud-log">
