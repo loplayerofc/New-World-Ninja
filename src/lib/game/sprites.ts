@@ -1,6 +1,8 @@
 import { RANKS, villageById, type DojutsuId, type Look, type MonsterId, type Rank } from "./constants";
 import { bakeBeast, bakeHumanoid, bakeLog, mk, type BeastSpec, type Cv, type HumanoidSpec, type Sheet } from "./art";
 import { kitPlayer } from "./kit";
+import importedOutfits from "@/assets/sprites/wonsr-outfits.json";
+import importedEffects from "@/assets/sprites/wonsr-effects.json";
 import { modularPlayer } from "./modularKit";
 import { bakePlayerAnimationSheet, type AnimatedPlayerSheet } from "./playerAnimations";
 
@@ -74,12 +76,19 @@ const SHEET_URLS = import.meta.glob("/src/assets/sprites/*.png", { eager: true, 
 export class SpriteBank {
   private cache = new Map<string, Sheet>();
   private over = new Map<string, Sheet>();
+  private effects = new Map<string, HTMLImageElement>();
   private animatedPlayers = new WeakMap<Sheet, AnimatedPlayerSheet>();
   private log: Cv | null = null;
 
   constructor() {
+    const urls: Record<string, string> = {};
     for (const [path, url] of Object.entries(SHEET_URLS)) {
       const key = (path.split("/").pop() ?? "").replace(/\.png$/i, "").toLowerCase();
+      urls[key] = url;
+    }
+    // The licensed imported pack overrides matching procedural and legacy art.
+    Object.assign(urls, importedOutfits);
+    for (const [key, url] of Object.entries(urls)) {
       const img = new Image();
       img.onload = () => {
         const cell = img.naturalWidth / 4;
@@ -98,10 +107,24 @@ export class SpriteBank {
           if (hasVisible && hasTransparent) break;
         }
         if (!hasVisible || !hasTransparent) return;
-        this.over.set(key, { canvas: c, cell });
+        const drawSize = key === "monster-golem" ? 64 : key === "monster-bear" || key === "monster-icewolf" ? 48 : undefined;
+        this.over.set(key, { canvas: c, cell, drawSize });
       };
       img.src = url;
     }
+    for (const [key, url] of Object.entries(importedEffects)) {
+      const img = new Image();
+      img.onload = () => {
+        if (img.naturalHeight > 0 && img.naturalWidth % img.naturalHeight === 0) {
+          this.effects.set(key, img);
+        }
+      };
+      img.src = url;
+    }
+  }
+
+  effect(key: string): HTMLImageElement | undefined {
+    return this.effects.get(key);
   }
 
   player(look: Look, rank: Rank, dojutsu: DojutsuId = "nenhum"): AnimatedPlayerSheet {

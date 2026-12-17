@@ -1,5 +1,7 @@
 // Ícones de item em pixel art gerados proceduralmente (substituem os GIFs do Tibia.spr).
 import dropTable from "@/data/drop-table.json";
+import importedItems from "@/assets/sprites/wonsr-items.json";
+const importedItemUrls: Record<string, string> = importedItems;
 import { RARITY_COLOR, type Rarity } from "./constants";
 
 const OL = "#10131c";
@@ -451,6 +453,9 @@ const PALETTE = ["#3f6b4f", "#2a4a9a", "#7a2a2a", "#4a3a6a", "#6a4a2a", "#2f2f3a
 const cache = new Map<string, string>();
 
 export function itemIconUrl(itemId: number, rarity: Rarity): string {
+  // Game IDs stay unchanged: this table was resolved through the source OTB.
+  const imported = importedItemUrls[String(itemId)];
+  if (imported) return imported;
   const key = `${itemId}:${rarity}`;
   const hit = cache.get(key);
   if (hit) return hit;
