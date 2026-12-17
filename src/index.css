@@ -1078,3 +1078,5 @@ button { font-family: inherit; color: inherit; cursor: pointer; }
 .wardrobe-item i{width:24px;height:24px;border:2px solid #b1bbd0;border-radius:4px}
 .wardrobe-item div{flex:1;display:flex;flex-direction:column}.wardrobe-item small{color:#aab8cc}
 @media(max-width:840px){.combat-hud{gap:3px}.hud-bar .combo-slots{grid-template-columns:repeat(4,42px)}.hud-bar .basic-slots{grid-template-columns:repeat(2,42px)}.hud-bar .utility-slots{grid-template-columns:repeat(1,42px)}.hud-bar .combat-hud .slot{width:42px;height:44px}}
+
+.combo-timer { display:block; width:100%; height:4px; margin:3px 0 5px; accent-color:#f3b94d; }

@@ -2032,7 +2032,10 @@ export class GameEngine {
           (m) => !m.dying && m.spawn.regionId === regionId && this.world.huntRegionAt(m.x, m.y) === regionId && dist(m, t) <= 2,
         ).length;
         const preferred: Record<string,number>={f1:3,f2:4,e1:1,e2:2};
-        const order=[...c.order.map(k=>preferred[k]).filter(slot=>slot!==3&&slot!==4||this.fusionAt(slot)),...COMBO_SLOTS];
+        const continuing=this.now<this.comboUntil&&this.comboTarget===t.uid;
+        const next=continuing?(COMBO_SLOTS.indexOf(this.comboLast)+1)%COMBO_SLOTS.length:0;
+        const sequence=[...COMBO_SLOTS.slice(next),...COMBO_SLOTS.slice(0,next)];
+        const order=continuing?sequence:[...c.order.map(k=>preferred[k]).filter(slot=>slot!==3&&slot!==4||this.fusionAt(slot)),...sequence];
         for(const slot of [...new Set(order)]){
           if(slot==null || this.now<this.cdEnd[slot] || this.now<this.gcdUntil || s.chakra-this.slotCost(slot)<reserve)continue;
           if((slot===3||slot===4)&&this.fusionAt(slot)&&(c.fusion==="off"||c.fusion==="group"&&!(groupN>=2||t.elite||d<=2)))continue;

@@ -289,9 +289,14 @@ export default function GameScreen({ charId, save, onExit }: { charId: string; s
       const eng = engRef.current;
       if (!eng || dialogRef.current || modalRef.current) return;
       const target = e.target as HTMLElement | null;
-      if (target && (target.tagName === "INPUT" || target.tagName === "TEXTAREA")) return;
+      if (target && (target.tagName === "INPUT" || target.tagName === "TEXTAREA" || target.tagName === "SELECT" || target.isContentEditable)) return;
       gameAudio.init();
       const k = e.key.toLowerCase();
+      if (e.ctrlKey || e.altKey || e.metaKey) return;
+      if (panelRef.current) {
+        if(k==="escape"){e.preventDefault();setPanel(null);}
+        return;
+      }
       if (MOVE.includes(k)) {
         e.preventDefault();
         if (!down.includes(k)) down.push(k);
@@ -571,7 +576,7 @@ export default function GameScreen({ charId, save, onExit }: { charId: string; s
 
           {/* ------------------------------------------------ barra de skills */}
           <div className="hud hud-bar">
-            <div className="combat-hud"><div><div className="skill-group-title">Técnicas básicas</div><div className="slots basic-slots">{BASIC_SLOTS.map(slotView)}</div></div><div><div className="skill-group-title">Combo elemental <strong>{eng.now<eng.comboUntil?eng.comboCount:0}/8</strong></div><div className="slots combo-slots">{COMBO_SLOTS.map(slotView)}</div></div><div><div className="skill-group-title">Suporte</div><div className="slots utility-slots">{[6,7].map(slotView)}</div></div></div>
+            <div className="combat-hud"><div><div className="skill-group-title">Técnicas básicas</div><div className="slots basic-slots">{BASIC_SLOTS.map(slotView)}</div></div><div><div className="skill-group-title">Combo elemental <strong>{eng.now<eng.comboUntil?eng.comboCount:0}/8</strong></div><progress className="combo-timer" aria-label="Tempo restante do combo" max={4500} value={Math.max(0,eng.comboUntil-eng.now)}/><div className="slots combo-slots">{COMBO_SLOTS.map(slotView)}</div></div><div><div className="skill-group-title">Suporte</div><div className="slots utility-slots">{[6,7].map(slotView)}</div></div></div>
             <div className="bar-row">
               <button className={`btn-mini${eng.autoHunt ? " on" : ""}`} onClick={() => eng.toggleAuto()}>
                 <b>H</b> Caça automática {eng.autoHunt ? "ligada" : ""}
@@ -600,7 +605,7 @@ export default function GameScreen({ charId, save, onExit }: { charId: string; s
             <button className="menu-btn" onClick={() => setPanel(panel === "journal" ? null : "journal")} title="Diário (J)"><Icon name="book" size={22} /><small>J</small></button>
             <button className="menu-btn" onClick={() => setPanel(panel === "bot" ? null : "bot")} title="Bot de caça (K)"><Icon name="auto" size={22} /><small>K</small></button>
             <button className="menu-btn" onClick={() => setPanel(panel === "settings" ? null : "settings")} title="Configurações (O)"><Icon name="gear" size={22} /><small>O</small></button>
-            <button className="menu-btn" onClick={() => setPanel(panel === "help" ? null : "help")} title="Ajuda (?)"><Icon name="help" size={22} /><small>F</small></button>
+            <button className="menu-btn" onClick={() => setPanel(panel === "help" ? null : "help")} title="Ajuda (?)"><Icon name="help" size={22} /><small>?</small></button>
             <button className="menu-btn" onClick={() => { const m = !gameAudio.muted; gameAudio.setMuted(m); setMuted(m); gameAudio.init(); }} title="Som (M)"><Icon name={muted ? "mute" : "sound"} size={22} /><small>M</small></button>
             <button className="menu-btn" onClick={async () => { await doSave(); onExit(); }} title="Salvar e sair"><Icon name="exit" size={22} /><small>Sair</small></button>
             <span className={`save-dot ${saveState}`} title={saveState === "ok" ? "Progresso salvo" : saveState === "saving" ? "Salvando…" : "Falha ao salvar"} />
