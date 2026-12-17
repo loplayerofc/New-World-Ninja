@@ -145,7 +145,7 @@ export default function GameScreen({ charId, save, onExit }: { charId: string; s
       try {
         // dá um respiro ao navegador para pintar a tela de carregamento antes de gerar o mundo
         await new Promise((r) => setTimeout(r, 30));
-        const [world] = await Promise.all([World.load(), loadKit(), save.look.sprite === "classic" ? loadClassic() : undefined]);
+        const [world] = await Promise.all([World.load(), loadKit(), loadClassic()]);
         const drops = dropTable as unknown as DropTable;
         if (stop) return;
         const atlas = createAtlas();

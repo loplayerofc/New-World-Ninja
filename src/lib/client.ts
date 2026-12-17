@@ -1,4 +1,4 @@
-import type { Rank } from "@/lib/game/constants";
+import { rankIndex, type Rank } from "@/lib/game/constants";
 import type { SaveData } from "@/lib/game/engine";
 
 // Persistência 100% local (localStorage). Substitui a API Next.js + PostgreSQL do projeto original,
@@ -98,7 +98,6 @@ export async function deleteCharacter(id: string): Promise<void> {
   writeAll(readAll().filter((c) => c.id !== id));
 }
 
-const RANK_ORDER: Record<string, number> = { aluno: 0, genin: 1, chunin: 2, jounin: 3 };
 
 // "Hall dos Shinobis" local: todos os shinobis deste navegador
 export async function loadRanking(): Promise<RankingRow[]> {
@@ -106,7 +105,7 @@ export async function loadRanking(): Promise<RankingRow[]> {
     .map((c) => ({ id: c.id, name: c.name, village: c.village, rank: c.rank, level: c.level, sagas: c.sagas, etapas: c.etapas, kills: c.kills }))
     .sort(
       (a, b) =>
-        (RANK_ORDER[b.rank] ?? 0) - (RANK_ORDER[a.rank] ?? 0) || b.sagas - a.sagas || b.level - a.level || b.etapas - a.etapas || b.kills - a.kills,
+        rankIndex(b.rank) - rankIndex(a.rank) || b.sagas - a.sagas || b.level - a.level || b.etapas - a.etapas || b.kills - a.kills,
     )
     .slice(0, 20);
 }

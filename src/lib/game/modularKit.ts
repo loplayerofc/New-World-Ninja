@@ -1,5 +1,5 @@
 import { mk, type Sheet } from "./art";
-import { DOJUTSUS, rankIndex, type DojutsuId, type Look, type Rank } from "./constants";
+import { DOJUTSUS, ocularStage, type DojutsuId, type Look, type Rank } from "./constants";
 
 /**
  * Modular avatar atlas: 4 columns (idle, walk A, walk B, action) x 4 rows
@@ -219,7 +219,7 @@ export function modularPlayer(look: Look, rank: Rank, dojutsu: DojutsuId = "nenh
   if (!modularKitReady()) return null;
 
   const hairLayer: LayerName = look.hair === "curto" ? "hair-short" : look.hair === "longo" ? "hair-long" : "hair-spiky";
-  const eyeStage = rankIndex(rank) + 1;
+  const eyeStage = ocularStage(rank) + 1;
   const hasOcularTechnique = DOJUTSUS[dojutsu]?.kind === "dojutsu" && Boolean(DOJUTSUS[dojutsu]?.eye);
   const eyeVariant = hasOcularTechnique ? dojutsu + "-" + eyeStage : "";
   const selectedEyes = (eyeVariant && eyeVariants.get(eyeVariant)) || loaded.get("eyes")!;

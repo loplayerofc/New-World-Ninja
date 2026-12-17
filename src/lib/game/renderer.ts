@@ -467,7 +467,9 @@ export class Renderer {
       const stride = clip.sheet.classic && (action === "walk" || action === "run");
       const frame = stride
         ? (p.walkPhase ? 0 : 2) + Number(eng.now - p.t0 >= p.dur / 2)
-        : animationFrame(clip, elapsed);
+        : timedAction && clip.sheet.classic
+          ? Math.min(clip.frames - 1, Math.floor(clip.frames * Math.max(0, elapsed) / Math.max(1, p.visualUntil - p.visualStarted)))
+          : animationFrame(clip, elapsed);
       out.push({
         row: Math.round(rp.y),
         draw: (sxf, syf) => {

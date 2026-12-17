@@ -16,7 +16,6 @@ import {
   type EquipSlot,
   type NpcDef,
   DOJUTSUS,
-  rankIndex,
   MONSTERS,
 } from "@/lib/game/constants";
 import type { GameEngine } from "@/lib/game/engine";
@@ -147,7 +146,7 @@ export function CharacterPanel({ eng, sprites, onClose }: { eng: GameEngine; spr
               <tr>
                 <td>Linhagem</td>
                 <td>
-                  <span className="dj-row"><DojutsuIcon id={s.dojutsu ?? "nenhum"} stage={rankIndex(s.rank)} size={20} /> {DOJUTSUS[s.dojutsu ?? "nenhum"].stages[rankIndex(s.rank)]}</span>
+                  <span className="dj-row"><DojutsuIcon id={s.dojutsu ?? "nenhum"} stage={eng.djStage} size={20} /> {DOJUTSUS[s.dojutsu ?? "nenhum"].stages[eng.djStage]}</span>
                 </td>
               </tr>
               <tr><td>Abates</td><td>{s.kills}</td></tr>
