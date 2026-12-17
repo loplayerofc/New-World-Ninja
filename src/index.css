@@ -1053,3 +1053,11 @@ button { font-family: inherit; color: inherit; cursor: pointer; }
   .preview-actions-head small { font-size: 9px; }
   .preview-action-buttons button { font-size: 10px; }
 }
+
+.hud-bar .slots {display:grid;grid-template-columns:repeat(12,46px);gap:5px}
+.hud-bar .slot:nth-child(n+9) {border-color:var(--slot-c);background:radial-gradient(ellipse at 50% 30%,color-mix(in srgb,var(--slot-c) 26%,#15182a),#080b15)}
+.hud-bar .slot-key {font-weight:700;color:#ffdd97;text-shadow:0 1px 3px black}
+@media(max-width:1340px){.hud-log{bottom:112px;max-width:26vw}}
+@media(max-width:760px){.hud-bar .slots{grid-template-columns:repeat(6,42px)}.hud-bar .slot{width:42px;height:42px}}
+.touch .hud-bar .slots{grid-template-columns:repeat(6,40px);width:286px}
+.touch .hud-bar .slot{width:40px;height:40px}

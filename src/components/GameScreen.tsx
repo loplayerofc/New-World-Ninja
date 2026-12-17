@@ -22,7 +22,7 @@ import {
   type DropTable,
   type NpcDef,
 } from "@/lib/game/constants";
-import { GameEngine, SLOT_COUNT, type GameEvent, type LogKind, type SaveData } from "@/lib/game/engine";
+import { GameEngine, EXTRA, SLOT_COUNT, type GameEvent, type LogKind, type SaveData } from "@/lib/game/engine";
 import { World } from "@/lib/game/world";
 import { createAtlas, drawPortrait } from "@/lib/game/art";
 import { kitReady, loadKit } from "@/lib/game/kit";
@@ -298,6 +298,12 @@ export default function GameScreen({ charId, save, onExit }: { charId: string; s
         return;
       }
       if (e.repeat && k !== " ") return;
+      const extra = EXTRA.findIndex(skill => skill.key.toLowerCase() === k);
+      if (extra >= 0 && !e.ctrlKey && !e.altKey && !e.metaKey) {
+        e.preventDefault();
+        eng.castSlot(extra + 8);
+        return;
+      }
       if (k.length === 1 && k >= "1" && k <= "8") {
         eng.castSlot(Number(k) - 1);
         return;
@@ -415,7 +421,14 @@ export default function GameScreen({ charId, save, onExit }: { charId: string; s
     let key = String(i + 1);
     let color = "#8a93a6";
     let active = false;
-    if (i === 0) { icon = <KunaiIcon size={28} />; name = "Kunai"; color = "#c8d0e0"; }
+    if (i >= 8) {
+      const skill = EXTRA[i-8];
+      key = skill.key;
+      name = skill.name + " · " + skill.desc + " · " + skill.cd/1000 + "s";
+      color = ELEMENT_COLOR[skill.el];
+      cost = skill.cost;
+      icon = <ElementGlyph el={skill.el} size={30} dim={false} />;
+    } else if (i === 0) { icon = <KunaiIcon size={28} />; name = "Kunai"; color = "#c8d0e0"; }
     else if (i === 1 || i === 2) {
       const el = s.hotbar[i - 1];
       locked = s.tree.mastery[el] < 1;
@@ -449,6 +462,7 @@ export default function GameScreen({ charId, save, onExit }: { charId: string; s
     return (
       <button
         key={i}
+        aria-label={name}
         className={`slot${locked ? " locked" : ""}${noChakra ? " nochakra" : ""}${active ? " active" : ""}${rem > 0 ? " oncd" : ""}`}
         style={{ ["--slot-c" as string]: color }}
         onClick={() => eng.castSlot(i)}

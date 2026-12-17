@@ -236,7 +236,7 @@ export class World {
 
   // Pontos de respawn individuais, distribuídos por toda a malha; cada um herda a região e a fauna locais.
   private buildSpawns() {
-    const CELL = 22;
+    const CELL = 17;
     const MIN_SPACING = 8;
     const FALLBACK: { regionId: string; mobs: [MonsterId, number][]; density: number }[] = [
       { regionId: "arredores", mobs: [["wolf", 5], ["boxer", 2], ["mouse", 2]], density: 0.88 },
@@ -276,12 +276,11 @@ export class World {
         const loc = this.locationAt(center.x, center.y);
         let mobs: [MonsterId, number][];
         let density: number;
+        if (loc?.kind === "vila") continue;
         if (this.isUrban(center.x, center.y)) {
           if (dPlaza < 26) continue;
           mobs = [["mouse", 1]];
           density = 0.42;
-        } else if (loc?.kind === "vila") {
-          continue;
         } else if (loc) {
           mobs = loc.mobs;
           density = 0.9 * (loc.density ?? 1);
@@ -298,6 +297,7 @@ export class World {
         for (let k = 0; k < count; k++) {
           const point = k === 0 ? center : sample(100 + k);
           if (!point || !this.isReach(point.x, point.y)) continue;
+          if (this.locationAt(point.x, point.y)?.kind === "vila") continue;
           if (this.huntRegionAt(point.x, point.y) !== regionId) continue;
           const distanceFromPlaza = Math.max(Math.abs(point.x - this.plaza.x), Math.abs(point.y - this.plaza.y));
           if (distanceFromPlaza < 20 || (this.isUrban(point.x, point.y) && distanceFromPlaza < 26)) continue;
