@@ -387,7 +387,7 @@ export class Renderer {
       const dw = (sheet.drawSize ?? CELL) * sc;
       const cs = sheet.cell;
       const dx = Math.round(cx - dw / 2);
-      const dy = Math.round(feet - 31 * sc - lift);
+      const dy = Math.round(feet - dw + sc - lift);
       ctx.globalAlpha = alpha;
       ctx.drawImage(sheet.canvas, frame * cs, sourceRow * cs, cs, cs, dx, dy, dw, dw);
       if (flash) {
@@ -621,6 +621,15 @@ export class Renderer {
       case "spike": {
         const x = sxf(f.x);
         const y = syf(f.y + 0.4);
+        const imported = this.sprites.effect("spike");
+        if (imported) {
+          const cell = imported.naturalHeight;
+          const frameCount = imported.naturalWidth / cell;
+          const frame = Math.min(frameCount - 1, Math.floor(t * frameCount));
+          const size = 72 * sc;
+          ctx.drawImage(imported, frame * cell, 0, cell, cell, x-size/2, y-size*0.78, size, size);
+          break;
+        }
         const rise = t < 0.25 ? t / 0.25 : t > 0.8 ? (1 - t) / 0.2 : 1;
         const hgt = 22 * sc * rise;
         for (let i = -1; i <= 1; i++) {
