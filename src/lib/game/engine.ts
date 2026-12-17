@@ -197,7 +197,7 @@ export interface Proj {
 export type Fx =
   | { k: "text"; x: number; y: number; text: string; color: string; t0: number; dur: number; big?: boolean }
   | { k: "p"; x: number; y: number; vx: number; vy: number; t0: number; dur: number; color: string; size: number; glow?: boolean; grav?: number }
-  | { k: "ring"; x: number; y: number; r: number; color: string; t0: number; dur: number }
+  | { k: "ring"; clip?: string; x: number; y: number; r: number; color: string; t0: number; dur: number }
   | { k: "bolt"; pts: [number, number][]; color: string; t0: number; dur: number }
   | { k: "spike"; x: number; y: number; color: string; t0: number; dur: number }
   | { k: "log"; x: number; y: number; t0: number; dur: number }
@@ -1328,7 +1328,7 @@ export class GameEngine {
       const rp = this.renderPos(t);
       this.launch("fire", t, rp.x + 0.5, rp.y + 0.5, 11, "#ffb030", "#ff4a1a", () => {
         const c = this.renderPos(t);
-        this.explosion(c.x + 0.5, c.y + 0.5, "#ff7a2a", "#ffd060", 1.4);
+        this.explosion(c.x + 0.5, c.y + 0.5, "#ff7a2a", "#ffd060", 1.4, "fire");
         for (const m of [...this.monsters]) {
           if (m.dying) continue;
           const d = dist(m, t);
@@ -1341,7 +1341,7 @@ export class GameEngine {
       const rp = this.renderPos(t);
       this.launch("water", t, rp.x + 0.5, rp.y + 0.5, 13, "#8fd0ff", "#3a8aff", () => {
         const c = this.renderPos(t);
-        this.explosion(c.x + 0.5, c.y + 0.5, "#4aa0ff", "#d8f0ff", 1);
+        this.explosion(c.x + 0.5, c.y + 0.5, "#4aa0ff", "#d8f0ff", 1, "water");
         if (!t.dying) this.hitMonster(t, mult * 1.2, "#9fd8ff");
       });
     } else if (el === "vento") {
@@ -1401,7 +1401,7 @@ export class GameEngine {
       const rp = this.renderPos(t);
       this.launch("fusion", t, rp.x + 0.5, rp.y + 0.5, 11, "#d8b8ff", "#2a0a40", () => {
         const c = this.renderPos(t);
-        this.explosion(c.x + 0.5, c.y + 0.5, "#a070ff", "#1a0a2a", 1.5);
+        this.explosion(c.x + 0.5, c.y + 0.5, "#a070ff", "#1a0a2a", 1.5, "yin");
         for (const m of [...this.monsters]) {
           if (m.dying) continue;
           const d = dist(m, t);
@@ -1418,6 +1418,7 @@ export class GameEngine {
       const heal = Math.round(this.stats.hpMax * (0.1 + 0.02 * (s.tree.mastery.yang ?? 1)) * (1 + (this.mods.healP ?? 0)));
       s.hp = Math.min(this.stats.hpMax, s.hp + heal);
       this.text(prp.x + 0.5, prp.y - 0.3, `+${heal}`, "#6fdc7a");
+      this.fx.push({ k: "ring", clip: "heal", x: prp.x + 0.5, y: prp.y + 0.4, r: 0.75, color: "#ffe9a0", t0: this.now, dur: 550 });
       this.burst(prp.x + 0.5, prp.y + 0.4, "#ffe9a0", 12, 2.2);
       this.flash = Math.max(this.flash, 0.25);
     }
@@ -1452,7 +1453,7 @@ export class GameEngine {
     const mult = ((big ? 6.5 : 4) + 0.4 * mastery) * (1 + (this.mods.fusionP ?? 0));
     const R = big ? 3 : 2;
     this.launch("fusion", t, cx + 0.5, cy + 0.5, 12, f.color, f.color2, () => {
-      this.explosion(cx + 0.5, cy + 0.5, f.color2, f.color, big ? 4.5 : 3);
+      this.explosion(cx + 0.5, cy + 0.5, f.color2, f.color, big ? 4.5 : 3, "fusion");
       this.flash = Math.max(this.flash, big ? 0.85 : 0.5);
       this.shake = Math.min(1, this.shake + 0.6);
       this.sfx("hit");
@@ -1573,10 +1574,10 @@ export class GameEngine {
     return true;
   }
 
-  private explosion(x: number, y: number, c1: string, c2: string, r: number) {
+  private explosion(x: number, y: number, c1: string, c2: string, r: number, clip: string) {
     this.burst(x, y, c1, 16 + Math.round(r * 8), 3.5 * Math.sqrt(r));
     this.burst(x, y, c2, 10 + Math.round(r * 6), 2.4 * Math.sqrt(r));
-    this.fx.push({ k: "ring", x, y, r: r + 0.6, color: c1, t0: this.now, dur: 500 });
+    this.fx.push({ k: "ring", clip, x, y, r: r + 0.6, color: c1, t0: this.now, dur: 500 });
     this.fx.push({ k: "ring", x, y, r: r * 0.6 + 0.3, color: c2, t0: this.now, dur: 350 });
   }
 

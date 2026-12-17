@@ -2,7 +2,13 @@
 
 Este pacote visual foi importado dos arquivos licenciados entregues pelo responsável do projeto, sem iniciar OTX e sem alterar IDs ou regras de jogo.
 
-## Estado da primeira integração
+## Segunda integração
+
+O mapa cobre 13 monstros, 6 NPCs e 106 itens. Hiena (1816), Teuchi (591) e os cinco itens sem arte usam aproximações. A grama incorpora a luminosidade do piso 106.
+
+Projéteis seguem oito direções a partir do leste. Throwkunai e Katon Gokakyu usam valores Lua 35 e 39 convertidos para DAT 36 e 40. Água, terra e fusão usam escolhas visuais. Terra tem suporte no renderizador, mas a técnica atual cria espinhos. O efeito 135 estava vazio. Usamos 33. Cura e Kawarimi usam 846 e 126. Os demais efeitos são escolhas visuais, com animação compartilhada nas fusões.
+
+## Histórico da primeira integração
 
 - 132.900 entradas SPR, DAT completo (18.186 itens, IDs 100–18285; 1.977 outfits, 1.231 efeitos e 171 projéteis).
 - 106 IDs de inventário encontrados no OTB; 101 imagens não vazias. Os itens 8474, 8472, 9141, 7290 e 9980 mantêm o ícone procedural, pois o DAT referencia sprite 0.
