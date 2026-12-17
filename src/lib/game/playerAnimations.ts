@@ -246,6 +246,9 @@ function poseOffset(id: PlayerAnimation, frame: number, dir: number, cell: numbe
 
 function bakeAnimationClip(base: Sheet, definition: ClipDefinition): AnimationClip {
   const cell = base.cell;
+  // The classic sheet already contains the vertical motion of both strides.
+  const stride = base.classic && (definition.id === "walk" || definition.id === "run");
+  if (stride) return { sheet: base, frames: 4, fps: definition.fps, loop: true };
   const [canvas, g] = mk(definition.frames * cell, 4 * cell);
   g.clearRect(0, 0, canvas.width, canvas.height);
   g.imageSmoothingEnabled = false;

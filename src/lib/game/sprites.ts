@@ -1,3 +1,4 @@
+import { classicPlayer } from "./classicPlayer";
 import { RANKS, villageById, type DojutsuId, type Look, type MonsterId, type Rank } from "./constants";
 import { bakeBeast, bakeHumanoid, bakeLog, mk, type BeastSpec, type Cv, type HumanoidSpec, type Sheet } from "./art";
 import { kitPlayer } from "./kit";
@@ -131,6 +132,7 @@ export class SpriteBank {
     // Keep modular ocular layers, customization and legacy fallbacks while
     // baking/reusing the same 21 action sheets for each resolved avatar.
     const base =
+      classicPlayer(look, rank, dojutsu) ??
       modularPlayer(look, rank, dojutsu) ??
       this.over.get(`player-${rank}`) ??
       this.over.get("player") ??

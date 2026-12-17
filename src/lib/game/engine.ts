@@ -1,6 +1,7 @@
 import {
   ELEMENTS,
   DEFAULT_BOT,
+  lineageKind,
   DOJUTSUS,
   ELEMENT_COLOR,
   ELEMENT_JUTSU,
@@ -87,12 +88,13 @@ export interface SaveData {
   bot?: Partial<BotConfig>;
 }
 
-export function newSave(name: string, look: Look, elements: [Element, Element], dojutsu: DojutsuId = "nenhum"): SaveData {
+export function newSave(name: string, look: Look, elements: [Element, Element], dojutsu: DojutsuId): SaveData {
+  if (!DOJUTSUS[dojutsu] || lineageKind(DOJUTSUS[dojutsu]) !== "dojutsu") throw new Error("Escolha uma técnica ocular.");
   const level = 8;
   return {
     v: 1,
     name,
-    look,
+    look: { ...look, skin: "#e8b98a" },
     elements,
     level,
     xp: 0,
@@ -526,7 +528,10 @@ export class GameEngine {
     }
   }
   private startStep(e: Mover, nx: number, ny: number, dur: number) {
-    if (e === this.p) this.moved++;
+    if (e === this.p) {
+      this.moved++;
+      this.p.walkPhase ^= 1;
+    }
     e.fx = e.x;
     e.fy = e.y;
     e.x = nx;

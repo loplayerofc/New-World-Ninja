@@ -3,7 +3,6 @@ import {
   DOJUTSUS,
   DOJUTSU_LIST,
   ELEMENTS,
-  FUSIONS,
   ELEMENT_COLOR,
   ELEMENT_JUTSU,
   ELEMENT_LABEL,
@@ -14,15 +13,12 @@ import {
   lineageKind,
   startElements,
   type DojutsuId,
-  type LineageKind,
   type Element,
   type Look,
 } from "@/lib/game/constants";
-import { bakeHumanoid, type Sheet } from "@/lib/game/art";
-import { playerSpec } from "@/lib/game/sprites";
+import type { Sheet } from "@/lib/game/art";
+import { classicPlayer, loadClassic } from "@/lib/game/classicPlayer";
 import { animationFrame, bakePlayerAnimationClip, type PlayerAnimation } from "@/lib/game/playerAnimations";
-import { kitPlayer, kitReady, loadKit } from "@/lib/game/kit";
-import { loadModularKit, modularKitReady, modularPlayer } from "@/lib/game/modularKit";
 import { createCharacter } from "@/lib/client";
 import { newSave, type SaveData } from "@/lib/game/engine";
 import { Crest, ElementGlyph } from "./ui";
@@ -85,31 +81,31 @@ function PlayerPreviewCanvas({
 export default function CreateScreen({ onBack, onCreated }: { onBack: () => void; onCreated: (id: string, save: SaveData) => void }) {
   const [step, setStep] = useState(0);
   const [name, setName] = useState("");
-  const [look, setLook] = useState<Look>({ village: "konoha", hair: "espetado", hairColor: HAIR_COLORS[0], eyeColor: "#2b1d12", skin: SKIN_TONES[1] });
+  const [look, setLook] = useState<Look>({ village: "konoha", hair: "espetado", sprite: "classic", hairColor: "#111318", eyeColor: "#2b1d12", skin: SKIN_TONES[1] });
   const [dojutsu, setDojutsu] = useState<DojutsuId>("nenhum");
-  const [cat, setCat] = useState<LineageKind>("comum");
   const [picks, setPicks] = useState<Element[]>(["fogo", "raio"]);
   const [dir, setDir] = useState(0);
   const [previewAction, setPreviewAction] = useState<PlayerAnimation>("idle");
   const [previewRestart, setPreviewRestart] = useState(0);
   const [err, setErr] = useState("");
   const [busy, setBusy] = useState(false);
-  const [kitOn, setKitOn] = useState(kitReady());
+  const [kitOn, setKitOn] = useState(false);
 
   const dj = DOJUTSUS[dojutsu];
+  const ocular = lineageKind(dj) === "dojutsu";
   const finalLook: Look = useMemo(
     () => ({ ...look, eyeColor: dj.eye || "#2b1d12" }),
     [look, dj.eye],
   );
-  const sheet = useMemo(() => (typeof document === "undefined" ? null : modularPlayer(finalLook, "genin", dojutsu) ?? kitPlayer(finalLook, "genin") ?? bakeHumanoid(playerSpec(finalLook, "genin"))), [finalLook, kitOn, dojutsu]);
+  const sheet = useMemo(() => kitOn ? classicPlayer(finalLook, "aluno", dojutsu) : null, [finalLook, kitOn, dojutsu]);
   const village = VILLAGES.find((v) => v.id === look.village)!;
 
   useEffect(() => {
     let active = true;
-    void Promise.all([loadKit(), loadModularKit()]).then(([kitOk, modularOk]) => {
-      if (active && (kitOk || modularOk || kitReady() || modularKitReady())) {
-        setKitOn(true);
-      }
+    void loadClassic().then(() => {
+      if (active) setKitOn(true);
+    }).catch(() => {
+      if (active) setErr("Falha ao carregar o personagem. Reabra a criação para tentar novamente.");
     });
     return () => {
       active = false;
@@ -151,12 +147,14 @@ export default function CreateScreen({ onBack, onCreated }: { onBack: () => void
   function next() {
     setErr("");
     if (step === 0 && !nameOk) return setErr("O nome precisa ter de 3 a 20 letras (só letras e espaços).");
-    setStep((s) => Math.min(2, s + 1));
+    if (step === 1 && !ocular) return setErr("Escolha uma técnica ocular.");
+    setStep(Math.min(2, step + 1));
   }
 
   async function submit() {
     setErr("");
     if (!nameOk) return setErr("O nome precisa ter de 3 a 20 letras (só letras e espaços).");
+    if (!ocular || !sheet) return;
     if (!picksOk) return setErr(dj.free === 1 ? "Escolha 1 elemento além do da sua linhagem." : "Escolha exatamente 2 elementos.");
     setBusy(true);
     try {
@@ -227,7 +225,7 @@ export default function CreateScreen({ onBack, onCreated }: { onBack: () => void
             <strong className="pv-name">{name.trim() || "Seu nome"}</strong>
             <div className="pv-chips">
               <span className="chip-info"><Crest village={look.village} size={18} /> {village.country.replace("Vila da ", "").replace("Vila do ", "")}</span>
-              <span className="chip-info"><DojutsuIcon id={dojutsu} stage={dojutsu === "sharingan" ? 2 : 0} size={18} /> {dj.name}</span>
+              <span className="chip-info"><DojutsuIcon id={dojutsu} stage={dojutsu === "sharingan" ? 2 : 0} size={18} /> {ocular ? dj.name : "Técnica a escolher"}</span>
               {chosen.slice(0, dj.forced.length + picks.length).map((e) => (
                 <span key={e} className="chip-info" style={{ borderColor: ELEMENT_COLOR[e] }}><ElementIcon el={e} size={16} /> {ELEMENT_LABEL[e]}</span>
               ))}
@@ -256,20 +254,12 @@ export default function CreateScreen({ onBack, onCreated }: { onBack: () => void
                   <span>Cabelo</span>
                   <div className="chip-row">
                     {HAIR_STYLES.map((h) => (
-                      <button key={h.id} className={`chip${look.hair === h.id ? " on" : ""}`} onClick={() => setLook({ ...look, hair: h.id })}>{h.label}</button>
+                      <button key={h.id} className={`chip${look.hair === h.id ? " on" : ""}`} onClick={() => setLook({ ...look, hair: h.id, hairColor: { curto: "#6b3f1d", espetado: "#111318", longo: "#e8e8e8" }[h.id] })}>{h.label}</button>
                     ))}
                   </div>
                   <div className="swatches">
                     {HAIR_COLORS.map((c) => (
                       <button key={c} className={look.hairColor === c ? "on" : ""} style={{ background: c }} onClick={() => setLook({ ...look, hairColor: c })} aria-label={c} />
-                    ))}
-                  </div>
-                </div>
-                <div className="field">
-                  <span>Pele</span>
-                  <div className="swatches">
-                    {SKIN_TONES.map((c) => (
-                      <button key={c} className={look.skin === c ? "on" : ""} style={{ background: c }} onClick={() => setLook({ ...look, skin: c })} aria-label={c} />
                     ))}
                   </div>
                 </div>
@@ -283,25 +273,11 @@ export default function CreateScreen({ onBack, onCreated }: { onBack: () => void
             {step === 1 && (
               <div className="wiz-pane">
                 <div className="field">
-                  <span>Linhagem</span>
-                  <div className="cat-tabs">
-                    {([["comum", "Comum"], ["dojutsu", "Dojutsu (olhos)"], ["kekkei", "Kekkei Genkai (sangue)"]] as [LineageKind, string][]).map(([k, label]) => (
-                      <button
-                        key={k}
-                        className={cat === k ? "on" : ""}
-                        onClick={() => {
-                          setCat(k);
-                          const first = DOJUTSU_LIST.find((d) => lineageKind(d) === k);
-                          if (first && lineageKind(DOJUTSUS[dojutsu]) !== k) pickDojutsu(first.id);
-                        }}
-                      >
-                        {label}
-                      </button>
-                    ))}
-                  </div>
+                  <span>Técnica ocular obrigatória</span>
+                  <p className="hint">Escolha uma técnica para definir sua linhagem e continuar.</p>
                   <div className="dojutsu-grid">
-                    {DOJUTSU_LIST.filter((d) => lineageKind(d) === cat).map((d) => (
-                      <button key={d.id} className={`dojutsu-btn${dojutsu === d.id ? " on" : ""}`} onClick={() => pickDojutsu(d.id)} style={{ ["--c" as string]: d.color }}>
+                    {DOJUTSU_LIST.filter((d) => lineageKind(d) === "dojutsu").map((d) => (
+                      <button key={d.id} aria-pressed={dojutsu === d.id} className={`dojutsu-btn${dojutsu === d.id ? " on" : ""}`} onClick={() => pickDojutsu(d.id)} style={{ ["--c" as string]: d.color }}>
                         <DojutsuIcon id={d.id} stage={d.id === "sharingan" ? 2 : 0} size={40} active={dojutsu === d.id} />
                         <b>{d.name}</b>
                         <small>{d.clan}</small>
@@ -309,42 +285,20 @@ export default function CreateScreen({ onBack, onCreated }: { onBack: () => void
                     ))}
                   </div>
                 </div>
-                <div className="dojutsu-info" style={{ ["--c" as string]: dj.color }}>
+                {ocular && <div className="dojutsu-info" style={{ ["--c" as string]: dj.color }}>
                   <p className="tag">{dj.tagline}</p>
                   <ul>
                     {dj.perks.map((pk) => (
                       <li key={pk}>{pk}</li>
                     ))}
                   </ul>
-                  {cat === "dojutsu" && (
-                    <section className="lineage-progression">
-                      <b>Evolução ocular por rank</b>
-                      <ol>{dj.stages.map((stage) => <li key={stage}>{stage}</li>)}</ol>
-                      <small>A aparência dos olhos acompanha o estágio desbloqueado. Não existe recoloração manual.</small>
-                    </section>
-                  )}
-                  {cat === "kekkei" && (
-                    <section className="lineage-progression blood-progression">
-                      <b>Herança sanguínea</b>
-                      {(() => {
-                        const fusion = FUSIONS.find((item) => item.id === dj.innate);
-                        return fusion ? (
-                          <div className="blood-fusion">
-                            <b>{fusion.name} · {fusion.jutsu}</b>
-                            <p>{fusion.lore}</p>
-                            <small>Elementos herdados: {dj.forced.map((id) => ELEMENT_LABEL[id]).join(" + ")}</small>
-                          </div>
-                        ) : (
-                          <p>Elementos associados: {dj.forced.length ? dj.forced.map((id) => ELEMENT_LABEL[id]).join(" + ") : "afinidades escolhidas na criação"}.</p>
-                        );
-                      })()}
-                      <b>Evolução da linhagem</b>
-                      <ol>{dj.stages.map((stage) => <li key={stage}>{stage}</li>)}</ol>
-                      <small>As técnicas de sangue evoluem com o domínio da linhagem. Elas não alteram os olhos.</small>
-                    </section>
-                  )}
+                  <section className="lineage-progression">
+                    <b>Evolução ocular por rank</b>
+                    <ol>{dj.stages.map((stage) => <li key={stage}>{stage}</li>)}</ol>
+                    <small>A aparência dos olhos acompanha o estágio desbloqueado. Não existe recoloração manual.</small>
+                  </section>
                   <p className="active-skill"><b>Tecla 8 — {dj.active.name}</b></p>
-                </div>
+                </div>}
               </div>
             )}
 
@@ -381,9 +335,9 @@ export default function CreateScreen({ onBack, onCreated }: { onBack: () => void
             <footer className="wiz-foot">
               {step > 0 ? <button className="btn btn-ghost" onClick={() => setStep(step - 1)}>◂ Voltar</button> : <span />}
               {step < 2 ? (
-                <button className="btn btn-fire" onClick={next}>Próximo ▸</button>
+                <button className="btn btn-fire" disabled={!sheet || (step === 1 && !ocular)} onClick={next}>Próximo ▸</button>
               ) : (
-                <button className="btn btn-big wiz-go" disabled={busy || !picksOk} onClick={submit}>
+                <button className="btn btn-big wiz-go" disabled={busy || !picksOk || !ocular || !sheet} onClick={submit}>
                   {busy ? "Gravando…" : <><Icon name="leaf" size={22} /> Entrar em Konoha</>}
                 </button>
               )}

@@ -436,9 +436,9 @@ export function villageById(id: string): Village {
 }
 
 export const HAIR_STYLES = [
-  { id: "curto", label: "Curto" },
+  { id: "curto", label: "Coque" },
   { id: "espetado", label: "Espetado" },
-  { id: "longo", label: "Longo" },
+  { id: "longo", label: "Franja" },
 ] as const;
 export type HairStyle = (typeof HAIR_STYLES)[number]["id"];
 export const HAIR_COLORS = ["#2b1d12", "#6b3f1d", "#c9a24a", "#e8e8e8", "#7a1f1f", "#2f4f7a", "#111318", "#b94a36", "#f0c9a0", "#3f6b4f", "#6e7180", "#8b5ca8"];
@@ -446,6 +446,7 @@ export const EYE_COLORS = ["#2b1d12", "#2f4f7a", "#2f6b3a", "#5a2a7a", "#b02020"
 export const SKIN_TONES = ["#f6d2b0", "#e8b98a", "#c98f5f", "#9a6a43", "#6b4429"];
 
 export interface Look {
+  sprite?: "classic";
   village: VillageId;
   hair: HairStyle;
   hairColor: string;
