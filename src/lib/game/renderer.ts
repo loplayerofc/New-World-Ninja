@@ -13,16 +13,16 @@ const NB: [number, number][] = [[0, -1], [1, 0], [0, 1], [-1, 0]];
 
 // Cores ambiente por fase do dia (0 = meia-noite)
 const AMBIENT: [number, [number, number, number]][] = [
-  [0.0, [40, 50, 104]],
-  [0.2, [58, 68, 122]],
+  [0.0, [87, 99, 145]],
+  [0.2, [100, 111, 157]],
   [0.27, [226, 150, 128]],
   [0.35, [255, 232, 204]],
   [0.5, [255, 255, 250]],
   [0.64, [255, 238, 204]],
   [0.72, [255, 158, 108]],
   [0.78, [116, 92, 156]],
-  [0.86, [46, 56, 112]],
-  [1.0, [40, 50, 104]],
+  [0.86, [92, 104, 150]],
+  [1.0, [87, 99, 145]],
 ];
 export function ambientAt(phase: number): [number, number, number] {
   const p = ((phase % 1) + 1) % 1;
@@ -1231,9 +1231,9 @@ export class Renderer {
       if (m.dying) continue;
       const rp = eng.renderPos(m);
       const cx = sxf(rp.x + 0.5);
-      const top = syf(rp.y) - 3 * sc;
-      const show = m === tgt || m.hp < m.hpMax || m.elite || (eng.djShowHp && Math.max(Math.abs(m.x - eng.p.x), Math.abs(m.y - eng.p.y)) <= 12);
-      if (show) {
+      const height = this.sprites.monster(m.def.id).drawSize ?? CELL;
+      const top = syf(rp.y+1) - (height+3)*sc;
+      {
         const w = (m.elite ? 36 : 30) * sc;
         this.bar(ctx, cx - w / 2, top, w, 4 * sc, m.hp / m.hpMax, m.elite ? "#ffb02e" : "#e0364a");
         this.label(ctx, (m.elite ? "★ " : "") + m.def.name, cx, top - 4, m.elite ? "#ffd75a" : m === tgt ? "#ff9a9a" : "#e8d0d0", fs - 1);
@@ -1241,7 +1241,7 @@ export class Renderer {
     }
     for (const n of eng.npcs) {
       const cx = sxf(n.x + 0.5);
-      const top = syf(n.y) - 2 * sc;
+      const top = syf(n.y+1) - ((this.sprites.npc(n.def.id).drawSize ?? CELL)+2)*sc;
       const near = Math.max(Math.abs(n.x - eng.p.x), Math.abs(n.y - eng.p.y)) <= 9;
       if (!near) continue;
       this.label(ctx, n.def.name, cx, top - 3, "#ffe08a", fs);

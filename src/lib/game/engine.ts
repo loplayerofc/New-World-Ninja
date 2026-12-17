@@ -226,7 +226,13 @@ export interface TravelDest {
   r?: number;
 }
 
-export const SLOT_COUNT = 8;
+export const EXTRA = [
+  {key:"9", name:"Projétil de pedra", desc:"Impacto em um alvo a até 8 casas", cost:16, cd:4800, el:"terra"},
+  {key:"0", name:"Pulso de chakra", desc:"Atinge inimigos a até 2 casas", cost:22, cd:7000, el:"yin"},
+  {key:"R", name:"Palma medicinal", desc:"Recupera 20% da vida máxima", cost:24, cd:15000, el:"yang"},
+  {key:"F", name:"Arco elétrico", desc:"Até três inimigos a até 6 casas", cost:28, cd:9500, el:"raio"},
+] as const;
+export const SLOT_COUNT = 8 + EXTRA.length;
 const STEP_MS = 140;
 const RANGE = 6;
 const DAY_MS = 20 * 60 * 1000;
@@ -471,6 +477,10 @@ export class GameEngine {
         mobs: l.kind === "zona" ? l.mobs.map(([m]) => m) : undefined,
         r: l.r,
       });
+    }
+    for(const d of dests) {
+      const center=this.world.hunts.get(d.id);
+      if(center) Object.assign(d,center,{r:10,hint:"Hunt · H para caçar aqui · "+d.hint});
     }
     this.travelDests = dests;
   }
@@ -807,7 +817,7 @@ export class GameEngine {
             t.x,
             t.y,
             30,
-            (x, y) => this.occupied(x, y, p) || (this.autoHunt && this.world.huntRegionAt(x, y) !== regionId),
+            (x, y) => this.occupied(x, y, p) || (this.autoHunt && (this.world.campAt(x,y)!==this.world.campAt(p.x,p.y) || this.world.huntRegionAt(x, y) !== regionId)),
             want,
           );
           if (path && path.length) {
@@ -855,7 +865,7 @@ export class GameEngine {
     for (const s of this.world.spawns) {
       if (s.alive || this.now < s.respawnAt) continue;
       const d = dist(s, p);
-      if (d > ACT || d < 7) continue;
+      if (d > ACT || d < (s.camp ? 3 : 5)) continue;
       if (this.occupied(s.x, s.y)) continue;
       const def = MONSTERS[s.type];
       // ~6% dos inimigos (exceto ratos) nascem como ELITE: mais vida, mais dano, muito mais recompensa
@@ -881,14 +891,16 @@ export class GameEngine {
       if (this.now < m.stunUntil) continue;
       const d = dist(m, p);
       const moving = this.now < m.t0 + m.dur;
-      const sees = !p.dead && (d <= m.def.sight || (m.aggro && d <= m.def.sight + 8));
+      const inside = (x:number,y:number) => this.world.campAt(x,y) === m.spawn.camp;
+      const crowded = m.spawn.camp && !m.aggro && m !== this.target && this.monsters.filter(o=>o.spawn.camp===m.spawn.camp && o.aggro && !o.dying).length >= 2;
+      const sees = !crowded && inside(p.x,p.y) && !p.dead && (d <= m.def.sight || (m.aggro && d <= m.def.sight + 8));
       if (sees) {
         m.aggro = true;
         if (d <= 1) {
           this.faceTo(m, p.x, p.y);
           if (this.now >= m.nextAtk && !moving) this.monsterAttack(m);
         } else if (!moving && this.now >= m.nextMove) {
-          const path = this.world.findPath(m.x, m.y, p.x, p.y, 16, (x, y) => this.occupied(x, y, m), 1);
+          const path = this.world.findPath(m.x, m.y, p.x, p.y, 16, (x, y) => !inside(x,y) || this.occupied(x, y, m), 1);
           if (path && path.length) {
             const n = path[0];
             this.faceTo(m, n.x, n.y);
@@ -905,7 +917,7 @@ export class GameEngine {
           const [dx, dy] = dirs[(Math.random() * 4) | 0];
           const nx = m.x + dx;
           const ny = m.y + dy;
-          if (dist({ x: nx, y: ny }, m.home) <= 4 && this.world.isWalkable(nx, ny) && !this.occupied(nx, ny, m)) {
+          if (inside(nx,ny) && dist({ x: nx, y: ny }, m.home) <= 4 && this.world.isWalkable(nx, ny) && !this.occupied(nx, ny, m)) {
             this.faceTo(m, nx, ny);
             this.startStep(m, nx, ny, m.def.moveMs * 1.4);
           }
@@ -1051,7 +1063,7 @@ export class GameEngine {
     m.dying = this.now;
     m.hp = 0;
     m.spawn.alive = false;
-    m.spawn.respawnAt = this.now + 9000 + Math.random() * 6000;
+    m.spawn.respawnAt = this.now + (m.spawn.camp ? 4200 + Math.random()*1800 : 6500 + Math.random()*3500);
     const rp = this.renderPos(m);
     this.poof(rp.x + 0.5, rp.y + 0.5);
     const s = this.save;
@@ -1229,6 +1241,7 @@ export class GameEngine {
     return fusionById(this.save.tree.equipped.ativa[slot - 3]);
   }
   slotCost(i: number): number {
+    if (i >= 8) return EXTRA[i-8]?.cost ?? 0;
     if (i === 1 || i === 2) return 14;
     if (i === 3 || i === 4) {
       const f = this.fusionAt(i);
@@ -1253,6 +1266,45 @@ export class GameEngine {
     if (this.now < this.gcdUntil && i !== 0) return false;
     if (this.now < this.cdEnd[i]) return false;
     const cost = this.slotCost(i);
+    if (i >= 8) {
+      const skill = EXTRA[i-8];
+      if (!skill || s.chakra < cost) return false;
+      const range = i === 9 ? 2 : 6;
+      const nearby = this.monsters.filter(m => !m.dying && dist(m,p) <= range)
+        .sort((a,b) => dist(a,p)-dist(b,p));
+      const t = i === 8 ? this.findTarget(8) : null;
+      if (i === 10 ? s.hp >= this.stats.hpMax : i === 8 ? !t : !nearby.length) {
+        this.log(i === 10 ? "Vida cheia." : "Sem inimigos ao alcance.", "system");
+        return false;
+      }
+      s.chakra -= cost;
+      this.setCd(i, skill.cd);
+      p.lastCombat = this.now;
+      p.castUntil = this.now + 320;
+      this.playPlayerAnimation((["skill10","skill11","buff","skill12"] as const)[i-8], 520);
+      this.log(skill.name + "!", "combat");
+      const x = p.x + .5, y = p.y + .5;
+      if (i === 8 && t) {
+        this.faceTo(p,t.x,t.y);
+        this.launch("earth",t,t.x+.5,t.y+.5,12,"#cfaa72","#815334",()=>{
+          if (t.dying || !this.monsters.includes(t)) return;
+          this.fx.push({k:"spike",x:t.x+.5,y:t.y+.5,color:"#cfaa72",t0:this.now,dur:500});
+          this.hitMonster(t,1.65);
+        });
+      } else if (i === 9) {
+        this.explosion(x,y,"#b48aff","#8265ce",2,"fusion");
+        for (const m of nearby) this.hitMonster(m,1.1);
+      } else if (i === 10) {
+        s.hp = Math.min(this.stats.hpMax,s.hp + Math.ceil(this.stats.hpMax*.2));
+        this.fx.push({k:"ring",clip:"heal",x,y,r:1,color:"#77ffb0",t0:this.now,dur:640});
+      } else {
+        for (const m of nearby.slice(0,3)) {
+          this.fx.push({k:"bolt",pts:[[x,y],[m.x+.5,m.y+.5]],color:"#96dcff",t0:this.now,dur:380});
+          this.hitMonster(m,1.3);
+        }
+      }
+      return true;
+    }
 
     if (i === 0) {
       const t = this.findTarget(RANGE);
@@ -1558,6 +1610,7 @@ export class GameEngine {
         const nx = p.x + dx;
         const ny = p.y + dy;
         if (!this.world.isReach(nx, ny) || this.occupied(nx, ny, p)) continue;
+        if (this.autoHunt && this.world.campAt(nx,ny)!==this.world.campAt(p.x,p.y)) continue;
         const dd = Math.max(Math.abs(dx), Math.abs(dy));
         if (dd < 3) continue;
         const sc = (foe ? dist({ x: nx, y: ny }, foe) : 0) * 2 + Math.random();
@@ -1967,14 +2020,18 @@ export class GameEngine {
     // ---- alvo: só monstros originados na região em que o jogador está agora
     const mi = this.mission;
     const wanted = mi.type === "kill" ? mi.monsters ?? [] : [];
+    const camp=this.world.campAt(p.x,p.y);
     const R = c.range;
+    const canReach = (m: Monster) => m.spawn.camp === camp && (dist(m,p)<=RANGE ||
+      !!this.world.findPath(p.x,p.y,m.x,m.y,30,(x,y)=>this.occupied(x,y,p) ||
+        this.world.campAt(x,y)!==camp || this.world.huntRegionAt(x,y)!==regionId,3));
     const targetInvalid =
       !this.target ||
       this.target.dying ||
       this.target.spawn.regionId !== regionId ||
       this.world.huntRegionAt(this.target.x, this.target.y) !== regionId ||
       (c.ignoreElite && this.target.elite) ||
-      dist(this.target, p) > R + 2;
+      dist(this.target, p) > R + 2 || !canReach(this.target);
     if (targetInvalid) {
       this.target = null;
       let best: Monster | null = null;
@@ -1983,7 +2040,7 @@ export class GameEngine {
         if (m.dying || m.spawn.regionId !== regionId || this.world.huntRegionAt(m.x, m.y) !== regionId) continue;
         if (c.ignoreElite && m.elite) continue;
         const d = dist(m, p);
-        if (d > R) continue;
+        if (d > R || !canReach(m)) continue;
         const isWanted = wanted.includes(m.def.id);
         let sc = d;
         if (c.prefer === "mission" && wanted.length && !isWanted) sc += 8;
@@ -1998,6 +2055,7 @@ export class GameEngine {
     }
 
     if (this.target) {
+      if(camp) p.path=[];
       const t = this.target;
       const d = dist(t, p);
       if (c.healHp && hpPct < c.healHp) this.autoHeal();
@@ -2033,6 +2091,17 @@ export class GameEngine {
 
     // ---- sem alvos: procura pontos de respawn somente na região atual
     if (p.path.length || this.now < p.t0 + p.dur) return;
+    if(camp) {
+      const center=this.world.hunts.get(camp)!;
+      const goals=this.world.spawns.filter(sp=>sp.camp===camp && sp.alive)
+        .sort((a,b)=>dist(a,p)-dist(b,p));
+      for(const goal of [...goals,center]) {
+        const path=this.world.findPath(p.x,p.y,goal.x,goal.y,24,
+          (x,y)=>this.occupied(x,y,p)||this.world.campAt(x,y)!==camp,2);
+        if(path?.length){p.path=path.slice(0,4);break;}
+      }
+      return;
+    }
     let best: SpawnPoint | null = null;
     let bs = 1e9;
     for (const sp of this.world.spawns) {

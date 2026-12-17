@@ -108,7 +108,7 @@ export class SpriteBank {
           if (hasVisible && hasTransparent) break;
         }
         if (!hasVisible || !hasTransparent) return;
-        const drawSize = key === "monster-golem" ? 64 : key === "monster-bear" || key === "monster-icewolf" ? 48 : undefined;
+        const drawSize = key === "npc-tsunade" || key === "npc-kakashi" ? 60 : key === "monster-golem" ? 64 : key === "monster-bear" || key === "monster-icewolf" ? 48 : undefined;
         this.over.set(key, { canvas: c, cell, drawSize });
       };
       img.src = url;

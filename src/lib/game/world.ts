@@ -19,6 +19,7 @@ export interface SpawnPoint {
   regionId: string;
   alive: boolean;
   respawnAt: number;
+  camp?: string;
 }
 
 export interface ResolvedLoc extends Location {}
@@ -66,6 +67,7 @@ export class World {
     this.floodReach();
     this.buildLanterns();
     this.buildSpawns();
+    this.buildHunts();
   }
 
   // Mapa real de Konoha (z7.bin → world.bin), embutido como texto (base64+zlib) e descompactado no navegador.
@@ -93,6 +95,8 @@ export class World {
   }
 
   zoneInfo(x: number, y: number): { name: string; hint: string } {
+    const hunt=this.campAt(x,y);
+    if(hunt) return {name:"Hunt · "+(this.locs.find(l=>l.id===hunt)?.name ?? "Arredores de Konoha"),hint:"H para alternar a caça local"};
     if (this.isUrban(x, y)) {
       const near = Math.max(Math.abs(x - this.plaza.x), Math.abs(y - this.plaza.y)) <= 14;
       return near ? { name: "Praça de Konoha", hint: "Zona segura · NPCs e loja do Teuchi" } : { name: "Konohagakure", hint: "Cuidado com os ratos nos becos" };
@@ -113,7 +117,56 @@ export class World {
   }
 
   /** ID estável da área de caça; usado para manter cada ciclo automático dentro da região atual. */
+  readonly hunts = new Map<string, PathStep>();
+  private cells = new Map<number,string>();
+  campAt(x:number,y:number) { return this.cells.get(y*this.w+x); }
+
+  private buildHunts() {
+    // Grow only across traversable, connected tiles. Never repurpose a village.
+    const start = this.spawns.find(sp => sp.regionId === "arredores" && sp.type === "wolf")
+      ?? this.spawns.find(sp => sp.regionId === "arredores");
+    const zones = this.locs.filter(l=>l.kind==="zona").map(l=>({id:l.id,x:l.x,y:l.y,types:l.mobs.map(([id])=>id)}));
+    if (start) zones.unshift({id:"arredores",x:start.x,y:start.y,types:["mouse","wolf"]});
+    for (const z of zones) {
+      let best: PathStep[] = [];
+      const valid = (x:number,y:number) => this.isReach(x,y) && this.isWalkable(x,y)
+        && !this.isUrban(x,y) && !this.campAt(x,y) && this.locationAt(x,y)?.kind !== "vila";
+      for(let r=0;r<=45 && best.length<280;r+=3) {
+        for(let dx=-r;dx<=r && best.length<280;dx+=3) for(let dy=-r;dy<=r;dy+=3) {
+          if(Math.max(Math.abs(dx),Math.abs(dy))!==r) continue;
+          const x=z.x+dx,y=z.y+dy;
+          if(!valid(x,y) || [...this.hunts.values()].some(c=>Math.max(Math.abs(c.x-x),Math.abs(c.y-y))<22)) continue;
+          const q=[{x,y}], seen=new Set([y*this.w+x]);
+          for(let i=0;i<q.length;i++) for(const [ox,oy] of [[1,0],[-1,0],[0,1],[0,-1]]) {
+            const nx=q[i].x+ox,ny=q[i].y+oy,k=ny*this.w+nx;
+            if(seen.has(k)||Math.max(Math.abs(nx-x),Math.abs(ny-y))>10) continue;
+            seen.add(k);
+            if(valid(nx,ny)) q.push({x:nx,y:ny});
+          }
+          if(q.length>best.length) best=q;
+          if(best.length>=280) break;
+        }
+      }
+      if(!best.length) continue;
+      const center=best[0];
+      this.hunts.set(z.id,center);
+      for(const t of best) this.cells.set(t.y*this.w+t.x,z.id);
+      this.spawns=this.spawns.filter(sp=>this.campAt(sp.x,sp.y)!==z.id);
+      const points:PathStep[]=[];
+      for(const t of best) {
+        if(Math.max(Math.abs(t.x-center.x),Math.abs(t.y-center.y))<6 ||
+           points.some(o=>Math.max(Math.abs(o.x-t.x),Math.abs(o.y-t.y))<5)) continue;
+        const type=z.types[points.length%z.types.length];
+        this.spawns.push({...t,type,regionId:z.id,camp:z.id,alive:false,respawnAt:0});
+        points.push(t);
+        if(points.length===6) break;
+      }
+    }
+  }
+
   huntRegionAt(x: number, y: number): string {
+    const camp=this.campAt(x,y);
+    if(camp) return camp;
     if (this.isUrban(x, y)) {
       const fromPlaza = Math.max(Math.abs(x - this.plaza.x), Math.abs(y - this.plaza.y));
       return fromPlaza <= 14 ? "konoha-plaza" : "konoha";
@@ -236,7 +289,7 @@ export class World {
 
   // Pontos de respawn individuais, distribuídos por toda a malha; cada um herda a região e a fauna locais.
   private buildSpawns() {
-    const CELL = 22;
+    const CELL = 17;
     const MIN_SPACING = 8;
     const FALLBACK: { regionId: string; mobs: [MonsterId, number][]; density: number }[] = [
       { regionId: "arredores", mobs: [["wolf", 5], ["boxer", 2], ["mouse", 2]], density: 0.88 },
@@ -276,12 +329,11 @@ export class World {
         const loc = this.locationAt(center.x, center.y);
         let mobs: [MonsterId, number][];
         let density: number;
+        if (loc?.kind === "vila") continue;
         if (this.isUrban(center.x, center.y)) {
           if (dPlaza < 26) continue;
           mobs = [["mouse", 1]];
           density = 0.42;
-        } else if (loc?.kind === "vila") {
-          continue;
         } else if (loc) {
           mobs = loc.mobs;
           density = 0.9 * (loc.density ?? 1);
@@ -298,6 +350,7 @@ export class World {
         for (let k = 0; k < count; k++) {
           const point = k === 0 ? center : sample(100 + k);
           if (!point || !this.isReach(point.x, point.y)) continue;
+          if (this.locationAt(point.x, point.y)?.kind === "vila") continue;
           if (this.huntRegionAt(point.x, point.y) !== regionId) continue;
           const distanceFromPlaza = Math.max(Math.abs(point.x - this.plaza.x), Math.abs(point.y - this.plaza.y));
           if (distanceFromPlaza < 20 || (this.isUrban(point.x, point.y) && distanceFromPlaza < 26)) continue;
