@@ -35,7 +35,7 @@ const heads: Record<Action, { side: number[]; y: number[]; front?: number[] }> =
 
 function drawEyes(g: CanvasRenderingContext2D, action: Action, rank: Rank, id: DojutsuId) {
   const dj = DOJUTSUS[id];
-  if (!dj?.eye) return;
+  const iris = dj?.eye || "#342014";
   const stage = ocularStage(rank);
   const head = heads[action];
   for (let col = 0; col < 4; col++) {
@@ -43,17 +43,19 @@ function drawEyes(g: CanvasRenderingContext2D, action: Action, rank: Rank, id: D
       const offset = row === 0 ? head.front?.[col] ?? 0 : head.side[col] * (row === 1 ? -1 : 1);
       const left = col * 64 + x + offset;
       const top = row * 64 + 32 + head.y[col];
-      g.fillStyle = dj.eye;
-      g.fillRect(left, top, 2, 2);
-      if (stage >= 1) {
+      g.fillStyle = "#fff1dc";
+      g.fillRect(left-1, top-1, 4, 4);
+      g.fillStyle = iris;
+      g.fillRect(left, top-1, 2, 3);
+      if (dj?.eye && stage >= 1) {
         g.fillStyle = dj.color2;
         g.fillRect(left, top + 1, 2, 1);
       }
-      if (stage >= 2) {
+      if (dj?.eye && stage >= 2) {
         g.fillStyle = "#100e19";
         g.fillRect(left + (row === 1 ? 0 : 1), top, 1, 1);
       }
-      if (stage === 3) {
+      if (dj?.eye && stage === 3) {
         g.fillStyle = "#fff";
         g.fillRect(left + (row === 1 ? 1 : 0), top, 1, 1);
       }
@@ -96,7 +98,16 @@ function compose(image: HTMLImageElement, look: Look, rank: Rank, id: DojutsuId,
   }
   h.putImageData(layer, 0, 0);
   g.drawImage(hair, 0, 0);
-  return { canvas, cell: 64, drawSize: 32, classic: true };
+  if (look.accessory && look.wardrobe?.includes(look.accessory)) {
+    for (let row=0;row<4;row++) for(let col=0;col<4;col++){
+      const head=heads[action], off=row===1?-head.side[col]:row===2?head.side[col]:row===0?head.front?.[col]??0:0;
+      const x=col*64+31+off, y=row*64+19+head.y[col];
+      if(look.accessory==="band"){g.fillStyle="#152136";g.fillRect(x-9,y+4,19,4);g.fillStyle="#587acc";g.fillRect(x-8,y+5,17,2);}
+      if(look.accessory==="scarf"){g.fillStyle="#42121c";g.fillRect(x-6,y+17,13,4);g.fillStyle="#bd3047";g.fillRect(x-5,y+18,11,2);}
+      if(look.accessory==="earring"&&row!==3){const e=row===1?x+8:x-8;g.fillStyle="#684011";g.fillRect(e,y+13,3,4);g.fillStyle="#ffcf59";g.fillRect(e+1,y+14,1,2);}
+    }
+  }
+  return { canvas, cell: 64, drawSize: 46, classic: true };
 }
 
 const cache = new Map<string, Sheet>();
@@ -112,7 +123,7 @@ export function classicMotion(base: Sheet, name: string): Sheet | undefined {
 export function classicPlayer(look: Look, rank: Rank, id: DojutsuId): Sheet | null {
   const image = atlas;
   if (!image) return null;
-  const key = [look.skin, look.hair, look.hairColor, rank, id].join("/");
+  const key = [look.skin, look.hair, look.hairColor, look.accessory, look.wardrobe?.join(","), rank, id].join("/");
   const cached = cache.get(key);
   if (cached) return cached;
   const base = compose(image, look, rank, id, "walk");

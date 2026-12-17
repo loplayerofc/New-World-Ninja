@@ -24,13 +24,13 @@ export interface Location {
 
 export const LOCATIONS: Location[] = [
   // ---------------- vilas ----------------
-  { id: "suna", name: "Sunagakure", kind: "vila", x: 60, y: 745, r: 24, lv: [1, 99], mobs: [], hint: "Vila da Areia · zona segura", region: "Vilas", crest: "suna", major: true },
-  { id: "kiri", name: "Kirigakure", kind: "vila", x: 588, y: 166, r: 24, lv: [1, 99], mobs: [], hint: "Vila da Névoa · zona segura", region: "Vilas", crest: "kiri", major: true },
-  { id: "kumo", name: "Kumogakure", kind: "vila", x: 618, y: 771, r: 26, lv: [1, 99], mobs: [], hint: "Vila da Nuvem · zona segura", region: "Vilas", crest: "kumo", major: true },
-  { id: "iwa", name: "Iwagakure", kind: "vila", x: 571, y: 290, r: 26, lv: [1, 99], mobs: [], hint: "Vila da Pedra · zona segura", region: "Vilas", crest: "iwa", major: true },
-  { id: "colheita", name: "Vila da Colheita", kind: "vila", x: 490, y: 572, r: 18, lv: [1, 99], mobs: [], hint: "Aldeia agrícola · zona segura", region: "Vilas" },
-  { id: "porto", name: "Porto do Sul", kind: "vila", x: 440, y: 788, r: 18, lv: [1, 99], mobs: [], hint: "Porto pesqueiro · zona segura", region: "Vilas" },
-  { id: "vale", name: "Aldeia do Vale", kind: "vila", x: 290, y: 632, r: 18, lv: [1, 99], mobs: [], hint: "Aldeia entre colinas · zona segura", region: "Vilas" },
+  { id: "suna", name: "Sunagakure", kind: "vila", x: 60, y: 745, r: 24, lv: [20, 30], mobs: [], hint: "Vila da Areia · zona segura", region: "Vilas", crest: "suna", major: true },
+  { id: "kiri", name: "Kirigakure", kind: "vila", x: 588, y: 166, r: 24, lv: [22, 30], mobs: [], hint: "Vila da Névoa · zona segura", region: "Vilas", crest: "kiri", major: true },
+  { id: "kumo", name: "Kumogakure", kind: "vila", x: 618, y: 771, r: 26, lv: [28, 36], mobs: [], hint: "Vila da Nuvem · zona segura", region: "Vilas", crest: "kumo", major: true },
+  { id: "iwa", name: "Iwagakure", kind: "vila", x: 571, y: 290, r: 26, lv: [26, 38], mobs: [], hint: "Vila da Pedra · zona segura", region: "Vilas", crest: "iwa", major: true },
+  { id: "colheita", name: "Vila da Colheita", kind: "vila", x: 490, y: 572, r: 18, lv: [14, 22], mobs: [], hint: "Aldeia agrícola · zona segura", region: "Vilas" },
+  { id: "porto", name: "Porto do Sul", kind: "vila", x: 440, y: 788, r: 18, lv: [14, 24], mobs: [], hint: "Porto pesqueiro · zona segura", region: "Vilas" },
+  { id: "vale", name: "Aldeia do Vale", kind: "vila", x: 290, y: 632, r: 18, lv: [18, 30], mobs: [], hint: "Aldeia entre colinas · zona segura", region: "Vilas" },
 
   // ---------------- zonas de caça · continente de Konoha ----------------
   { id: "dojo", name: "Dojo Abandonado", kind: "zona", x: 274, y: 389, r: 34, lv: [6, 12], mobs: [["boxer", 6], ["bandit", 3]], hint: "Boxeadores e bandidos", region: "Continente de Konoha" },

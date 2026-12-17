@@ -99,7 +99,7 @@ export function WorldMapPanel({ eng, rend, onClose }: { eng: GameEngine; rend: R
           <>
             <div className="wmap-dest">
               <b>{d.id === "plaza" ? "Konohagakure" : d.label}</b>
-              <small>{d.kind === "vila" ? "Vila · zona segura" : `Zona de caça · nível ${d.lv?.[0]}-${d.lv?.[1]}`} · {d.group}</small>
+              <small>{d.kind === "vila" ? `Vila · zona segura${d.lv ? " · arredores nv. "+d.lv.join("–") : ""}` : `Zona de caça · nível ${d.lv?.[0]}-${d.lv?.[1]}`} · {d.group}</small>
               <small>{d.hint}{d.mobs ? ` · ${[...new Set(d.mobs)].map((m) => MONSTERS[m].plural).join(", ")}` : ""}</small>
             </div>
             <button
@@ -121,7 +121,7 @@ export function WorldMapPanel({ eng, rend, onClose }: { eng: GameEngine; rend: R
 }
 
 // ----------------------------------------------------------------------------- bot de caça
-const ORDER_LABEL: Record<string, string> = { f1: "Fusão F1 (tecla 4)", f2: "Fusão F2 (tecla 5)", e1: "Jutsu elemental (tecla 2)", e2: "Jutsu elemental (tecla 3)" };
+const ORDER_LABEL: Record<string, string> = { f1: "Finalizador / fusão (R)", f2: "Finalizador / fusão (F)", e1: "Combo inicial (5)", e2: "Combo inicial (6)" };
 
 export function BotPanel({ eng, onClose }: { eng: GameEngine; onClose: () => void }) {
   const [, bump] = useState(0);

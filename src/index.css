@@ -1061,3 +1061,20 @@ button { font-family: inherit; color: inherit; cursor: pointer; }
 @media(max-width:760px){.hud-bar .slots{grid-template-columns:repeat(6,42px)}.hud-bar .slot{width:42px;height:42px}}
 .touch .hud-bar .slots{grid-template-columns:repeat(6,40px);width:286px}
 .touch .hud-bar .slot{width:40px;height:40px}
+/* Compact split combat bar */
+.combat-hud{display:flex;align-items:end;gap:6px;padding:5px;background:#0a101be8;border:1px solid #46556a;border-radius:9px;box-shadow:0 8px 25px #000a}
+.skill-group-title{display:flex;justify-content:space-between;color:#c6d5e6;font-size:10px;font-weight:700;padding:2px 4px;text-transform:uppercase;letter-spacing:.06em}
+.skill-group-title strong{color:#ffce70}
+.hud-bar .combat-hud .slots{display:grid;gap:4px;padding:5px;box-shadow:none;width:auto;background:#111925;border:1px solid #374559;border-radius:5px}
+.hud-bar .basic-slots{grid-template-columns:repeat(4,46px)}
+.hud-bar .combo-slots{grid-template-columns:repeat(8,46px)}
+.hud-bar .utility-slots{grid-template-columns:repeat(2,46px)}
+.hud-bar .combat-hud .slot{width:46px;height:54px;background:radial-gradient(ellipse at 50% 20%,color-mix(in srgb,var(--slot-c) 35%,#15182a),#080b15)}
+.skill-title{position:absolute;bottom:1px;left:1px;right:1px;font-size:8px;line-height:9px;text-overflow:ellipsis;overflow:hidden;white-space:nowrap;background:#080c14b3;color:#e6e9f2}
+.wardrobe{display:grid;grid-template-columns:minmax(130px,200px) 1fr;gap:20px}
+.wardrobe-preview{display:flex;align-items:center;flex-direction:column;gap:8px;background:radial-gradient(#36465e,#121722);border:1px solid #52617b;border-radius:8px;padding:12px}
+.wardrobe-preview canvas{width:100%;image-rendering:pixelated}
+.wardrobe-item{display:flex;align-items:center;gap:10px;padding:10px 0;border-bottom:1px solid #394258}
+.wardrobe-item i{width:24px;height:24px;border:2px solid #b1bbd0;border-radius:4px}
+.wardrobe-item div{flex:1;display:flex;flex-direction:column}.wardrobe-item small{color:#aab8cc}
+@media(max-width:840px){.combat-hud{gap:3px}.hud-bar .combo-slots{grid-template-columns:repeat(4,42px)}.hud-bar .basic-slots{grid-template-columns:repeat(2,42px)}.hud-bar .utility-slots{grid-template-columns:repeat(1,42px)}.hud-bar .combat-hud .slot{width:42px;height:44px}}

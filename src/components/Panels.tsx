@@ -67,7 +67,7 @@ export function InventoryPanel({ eng, onClose, shop }: { eng: GameEngine; onClos
               </div>
             ))}
           </div>
-          <p className="hint">Clique num item para ver detalhes. Atalho: <Kbd>7</Kbd> usa a melhor poção.</p>
+          <p className="hint">Clique num item para ver detalhes. Atalho: <Kbd>G</Kbd> usa a melhor poção.</p>
         </div>
 
         <div className="inv-side">
@@ -260,13 +260,13 @@ export function HelpPanel({ onClose }: { onClose: () => void }) {
       <ul className="help-list">
         <li><Kbd>WASD</Kbd> / setas — andar · clique no chão — ir até lá</li>
         <li>Clique num inimigo ou <Kbd>Tab</Kbd> — mirar. Com alvo, você lança kunais sozinho.</li>
-        <li><Kbd>1</Kbd> kunai · <Kbd>2</Kbd>/<Kbd>3</Kbd> jutsus elementais · <Kbd>4</Kbd>/<Kbd>5</Kbd> (<Kbd>F1</Kbd>/<Kbd>F2</Kbd>) fusões · <Kbd>6</Kbd> Kawarimi · <Kbd>7</Kbd> poção</li>
+        <li><Kbd>1</Kbd> kunai · <Kbd>2</Kbd> Throw Shuriken · <Kbd>3</Kbd> leque · <Kbd>4</Kbd> Kawarimi · <Kbd>5</Kbd>–<Kbd>0</Kbd>, <Kbd>R</Kbd>/<Kbd>F</Kbd> combo · <Kbd>G</Kbd> poção · <Kbd>U</Kbd> guarda-roupa</li>
         <li><Kbd>H</Kbd> — caça automática restrita à região atual; prioriza os alvos da missão locais e usa jutsus</li>
         <li><Kbd>Shift</Kbd> / <Kbd>Q</Kbd> — <b>Shunshin</b>: avanço relâmpago de 4 tiles com esquiva (12 chakra, recarga 3 s)</li>
         <li><b className="yellow">★ Elite</b> (aura dourada) tem 2,6× vida, mas solta loot raro garantido e 3× recompensas.</li>
         <li><Kbd>N</Kbd> — mapa do mundo · <Kbd>O</Kbd> — configurações (volume, backup, controles touch)</li>
         <li><Kbd>J</Kbd> — <b>Diário</b>: objetivo atual, capítulos da história e <b>rever o tutorial</b>. Cada saga concluída revela um capítulo.</li>
-        <li><Kbd>8</Kbd> / <Kbd>V</Kbd> — habilidade do seu <b>dojutsu</b> (Sharingan, Byakugan, Rinnegan, Tenseigan, Jōgan) ou Foco Shinobi.</li>
+        <li><Kbd>V</Kbd> — habilidade do seu <b>dojutsu</b> (Sharingan, Byakugan, Rinnegan, Tenseigan, Jōgan) ou Foco Shinobi.</li>
         <li><Kbd>E</Kbd> — conversar com NPCs. O <b>!</b> amarelo indica quem você precisa visitar.</li>
         <li><Kbd>I</Kbd> mochila · <Kbd>T</Kbd> árvore shuriken · <Kbd>C</Kbd> shinobi · <Kbd>B</Kbd> viagem rápida · <Kbd>M</Kbd> som · <Kbd>+</Kbd>/<Kbd>-</Kbd> zoom</li>
         <li>Missões: 5 etapas = 1 saga; 3 sagas = 1 rank. Cada etapa dá +1 ponto shuriken, cada saga +2, cada rank +2.</li>

@@ -214,11 +214,47 @@ function build() {
     link(`r:${i}:b`, `x:${i}`);
   });
 
+  // Spiral branches follow the broad blades, while IDs and prerequisites stay intact.
+  for (const n of list) {
+    const r=Math.hypot(n.x,n.y);
+    if(!r)continue;
+    const a=Math.atan2(n.y,n.x);
+    const theta=a+0.42*(r/530);
+    const radius= r <= 325 ? r : 325 + (r-325)/(530-325)*(bladeRadius(theta)-355);
+    n.x=Math.cos(theta)*radius;
+    n.y=Math.sin(theta)*radius;
+  }
+  // Keep neighboring node hit areas distinct even where the branches bend.
+  const touch = (n: TreeNode) => n.kind === "origin" ? 25 : n.kind === "keystone" ? 27 : n.kind === "mastery" ? 22 : n.kind === "notable" ? 20 : n.kind === "special" ? 18 : 13;
+  for (let pass = 0; pass < 75; pass++) {
+    for (let i=0;i<list.length;i++) for(let j=i+1;j<list.length;j++){
+      const a=list[i],b=list[j],dx=b.x-a.x,dy=b.y-a.y;
+      const d=Math.hypot(dx,dy)||0.01, gap=touch(a)+touch(b)+4;
+      if(d>=gap)continue;
+      const shift=(gap-d)*0.52, ux=dx/d, uy=dy/d;
+      if(a.kind!=="origin"){a.x-=ux*shift;a.y-=uy*shift;}
+      b.x+=ux*shift;b.y+=uy*shift;
+    }
+    for(const n of list){
+      const r=Math.hypot(n.x,n.y), cap=bladeRadius(Math.atan2(n.y,n.x))-touch(n)-8;
+      if(r>cap){n.x*=cap/r;n.y*=cap/r;}
+    }
+  }
   let maxR = 0;
   for (const n of list) maxR = Math.max(maxR, Math.hypot(n.x, n.y));
   return { list, byId, edges, maxR };
 }
 
+export function bladeRadius(a: number): number {
+  const phase=((a+Math.PI/2)%(Math.PI/2)+Math.PI/2)%(Math.PI/2)/(Math.PI/2);
+  const rise=phase<0.17 ? phase/0.17 : (1-phase)/0.83;
+  return 440+255*Math.pow(rise,1.65);
+}
+export const SHURIKEN_PATH = Array.from({length:256},(_,i)=>{
+  const a=-Math.PI/2+i*Math.PI*2/256;
+  const r=bladeRadius(a);
+  return `${i?"L":"M"}${(Math.cos(a)*r).toFixed(1)} ${(Math.sin(a)*r).toFixed(1)}`;
+}).join(" ")+" Z";
 export const TREE = build();
 
 export function nodeColor(n: TreeNode): string {

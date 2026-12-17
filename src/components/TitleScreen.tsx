@@ -140,10 +140,10 @@ export default function TitleScreen({ onPlay, onCreate }: { onPlay: (c: CharSumm
             <div><Kbd>W</Kbd><Kbd>A</Kbd><Kbd>S</Kbd><Kbd>D</Kbd> ou setas — andar</div>
             <div>Clique no chão — andar até lá · clique num inimigo — mirar</div>
             <div><Kbd>Tab</Kbd> / <Kbd>Espaço</Kbd> — escolher alvo · ataque automático com kunai</div>
-            <div><Kbd>1</Kbd>–<Kbd>7</Kbd> — jutsus (<Kbd>F1</Kbd>/<Kbd>F2</Kbd> fusões)</div>
+            <div><Kbd>1</Kbd>–<Kbd>4</Kbd> básicas · <Kbd>5</Kbd>–<Kbd>0</Kbd>, <Kbd>R</Kbd>/<Kbd>F</Kbd> combo</div>
             <div><Kbd>E</Kbd> — falar com NPC · <Kbd>H</Kbd> — caça automática</div>
             <div><Kbd>I</Kbd> mochila · <Kbd>T</Kbd> árvore shuriken · <Kbd>C</Kbd> personagem · <Kbd>B</Kbd> viagem</div>
-            <div><Kbd>Shift</Kbd> — Shunshin · <Kbd>8</Kbd> dojutsu · <Kbd>N</Kbd> mapa · <Kbd>J</Kbd> diário · <Kbd>O</Kbd> configurações</div>
+            <div><Kbd>Shift</Kbd> — Shunshin · <Kbd>V</Kbd> dojutsu · <Kbd>U</Kbd> guarda-roupa · <Kbd>N</Kbd> mapa · <Kbd>J</Kbd> diário · <Kbd>O</Kbd> configurações</div>
             <div><Kbd>M</Kbd> som · <Kbd>+</Kbd>/<Kbd>-</Kbd> zoom · seu progresso é salvo automaticamente · no celular use o joystick</div>
           </div>
         )}
